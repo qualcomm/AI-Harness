@@ -6,6 +6,7 @@ import path from "node:path";
 import type { AgentToolResult } from "@mariozechner/pi-agent-core";
 import { Type } from "@sinclair/typebox";
 import { imageResultFromFile } from "openclaw/plugin-sdk/browser-setup-tools";
+import { createSubsystemLogger } from "openclaw/plugin-sdk/logging-core";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-runtime";
 import { jsonResult, readNumberParam, readStringParam } from "openclaw/plugin-sdk/provider-web-search";
 import { resolvePreferredOpenClawTmpDir } from "openclaw/plugin-sdk/temp-path";
@@ -16,6 +17,8 @@ import {
   searchVideoChapterSegments,
   type SegmentMatch,
 } from "./video-chapters-index.js";
+
+const log = createSubsystemLogger("extensions/video-chapters/search");
 
 const DEFAULT_TOP_K = 5;
 const MAX_TOP_K = 20;
@@ -57,6 +60,11 @@ function frameOutputPath(videoPath: string, timestampSeconds: number): string {
  * Extracts (or reuses a cached) still frame for each of the top `MAX_FRAME_MATCHES` matches
  * and appends them as image content blocks. A single match's extraction failing (e.g. an
  * unreadable codec) just drops that one image — the text matches are still returned in full.
+ *
+ * The image blocks only reach the *model*. The web UI renders media from the assistant's
+ * reply, which the model has to write itself (a `MEDIA:` line) — a local model often does
+ * not. So the frame paths are also reported as structured `details.media`, which the host
+ * attaches to the reply on its own, independent of what the model says.
  */
 async function attachFrames<T extends SegmentMatch>(
   base: AgentToolResult<unknown>,
@@ -65,7 +73,7 @@ async function attachFrames<T extends SegmentMatch>(
   resolveVideoPath: (match: T) => string,
 ): Promise<AgentToolResult<unknown>> {
   const top = matches.slice(0, MAX_FRAME_MATCHES);
-  const images = await Promise.all(
+  const frames = await Promise.all(
     top.map(async (match) => {
       const videoPath = resolveVideoPath(match);
       const outputPath = frameOutputPath(videoPath, match.start);
@@ -78,20 +86,36 @@ async function attachFrames<T extends SegmentMatch>(
             outputPath,
           });
         }
-        return await imageResultFromFile({
+        const image = await imageResultFromFile({
           label: match.title,
           path: outputPath,
           extraText: `${match.start}s–${match.end}s: ${match.desc}`,
         });
+        return { image, outputPath };
       } catch {
         return null;
       }
     }),
   );
-  const imageContent = images
-    .filter((image): image is Awaited<ReturnType<typeof imageResultFromFile>> => image !== null)
-    .flatMap((image) => image.content);
-  return { ...base, content: [...base.content, ...imageContent] };
+  const extracted = frames.filter((frame): frame is NonNullable<typeof frame> => frame !== null);
+  const imageContent = extracted.flatMap((frame) => frame.image.content);
+  const result = { ...base, content: [...base.content, ...imageContent] };
+  log.info(
+    `frame attachment: matches=${matches.length} attempted=${top.length} extracted=${extracted.length} ` +
+      `toolDir=${toolDir ?? "(unset)"} paths=${JSON.stringify(extracted.map((frame) => frame.outputPath))}`,
+  );
+  if (extracted.length === 0) {
+    return result;
+  }
+  const withMedia = {
+    ...result,
+    details: {
+      ...(typeof base.details === "object" && base.details !== null ? base.details : {}),
+      media: { mediaUrls: extracted.map((frame) => frame.outputPath) },
+    },
+  };
+  log.info(`returning details keys=${JSON.stringify(Object.keys(withMedia.details))}`);
+  return withMedia;
 }
 
 const VideoChaptersSearchToolSchema = Type.Object(

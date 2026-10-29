@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>AI-Harness Setup</title>
+<style>
+  body { font-family: "Segoe UI", sans-serif; background: #ffffff; color: #1f2328; margin: 0; padding: 28px 40px 40px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h2 { margin-top: 0; }
+  .loading { display: none; text-align: center; padding-top: 22vh; }
+  .spinner { width: 44px; height: 44px; margin: 0 auto 20px; border: 4px solid #e3e5e8; border-top-color: #e5453a; border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  label { display: block; margin: 12px 0 4px; font-size: 13px; color: #57606a; }
+  input[type=text], input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 7px 9px; background: #ffffff; color: #1f2328; border: 1px solid #c4c9d0; border-radius: 4px; font-size: 14px; }
+  input::placeholder { color: #9aa1a9; }
+  input:focus { outline: none; border-color: #e5453a; box-shadow: 0 0 0 2px rgba(229, 69, 58, 0.15); }
+  .hint { font-size: 12px; color: #6e7781; margin-top: 4px; }
+  .secret { position: relative; }
+  .secret input { padding-right: 38px; }
+  .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 28px; padding: 0; border: none; background: transparent; color: #6e7781; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .eye:hover { color: #1f2328; background: transparent; }
+  .eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .warn { background: #fff8e1; border: 1px solid #f0d27a; color: #7a5a00; padding: 8px 12px; border-radius: 4px; font-size: 13px; margin: 14px 0; }
+  .err { white-space: pre-wrap; background: #ffebe9; border: 1px solid #f5a9a3; color: #a40e26; padding: 8px 12px; border-radius: 4px; font-size: 12px; margin-top: 14px; display: none; }
+  .card { border: 1px solid #d8dce1; border-radius: 6px; padding: 14px 16px 16px; margin-top: 16px; background: #f6f8fa; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; }
+  .card-head b { font-size: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .models { margin-top: 14px; }
+  .models-title { font-size: 13px; color: #57606a; margin-bottom: 6px; }
+  .model-row { display: grid; grid-template-columns: 1fr 150px 74px 30px; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .model-head { color: #6e7781; font-size: 12px; margin-bottom: 4px; }
+  .model-row .pri { text-align: center; }
+  .model-row .pri input { width: 16px; height: 16px; accent-color: #e5453a; cursor: pointer; }
+  .row { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  button { padding: 8px 16px; border-radius: 4px; border: 1px solid #c4c9d0; background: #ffffff; color: #1f2328; cursor: pointer; font-size: 14px; }
+  button:hover { background: #f3f4f6; }
+  button.primary { background: #e5453a; border-color: #e5453a; color: #fff; }
+  button.primary:hover { background: #d63a30; }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  button.icon { padding: 2px 8px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+</style>
+</head>
+<body>
+<div id="loading" class="loading">
+  <div class="spinner" id="spinner"></div>
+  <div id="loadingText">Writing configuration…</div>
+  <div id="loadingHint" class="hint"></div>
+  <div style="margin-top:18px"><button id="backBtn" style="display:none">Back to gateway</button></div>
+</div>
+
+<div id="form" class="wrap">
+  <h2>Configure Model Providers</h2>
+  <p id="reason"></p>
+  <div id="appendWarn" class="warn" style="display:none">
+    An existing configuration was found. The providers below will be added and the selected model will become the <b>primary model</b>, replacing the current one. Existing providers, channels and plugin settings are left unchanged.
+  </div>
+  <div class="hint">Configure at least one provider and choose one of all models as the primary model. API keys are stored as plain text in the configuration file.</div>
+
+  <div id="providers"></div>
+  <div class="row" style="margin-top:14px">
+    <button id="addProvider" class="small">+ Add Provider</button>
+  </div>
+
+  <div id="geniexBox" class="card" style="display:none">
+    <div class="card-head"><b>GenieX (optional)</b></div>
+    <div class="hint" style="margin-top:6px">GenieX was not detected. It is the on-device inference runtime for Snapdragon and is used for local models. You can skip it; the cloud providers configured above work without it.</div>
+    <div class="row" style="margin-top:12px">
+      <button id="installGeniex" class="small">Install GenieX…</button>
+    </div>
+    <div id="geniexMsg" class="hint" style="margin-top:8px"></div>
+  </div>
+
+  <div id="err" class="err"></div>
+  <div class="row">
+    <button id="submit" class="primary">Save and Start</button>
+    <button id="openCfg">Open Config File</button>
+    <button id="quit">Exit</button>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const REASONS = {
+    missing: "No configuration file was found. Please configure a model provider first.",
+    "no-provider": "The configuration file has no model provider yet. Please configure one first.",
+  };
+
+  // Same rule as onboard's buildEndpointIdFromUrl: custom-<host>[-port].
+  function suggestId(baseUrl) {
+    try {
+      const u = new URL(baseUrl);
+      const host = u.hostname.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const id = ("custom-" + host + (u.port ? "-" + u.port : "")).replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+      return id || "custom";
+    } catch {
+      return "";
+    }
+  }
+
+  let nextUid = 0;
+  let primaryUid = null; // uid of the model row chosen as primary
+
+  function el(tag, attrs = {}, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") e.className = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v);
+    }
+    for (const kid of kids) e.append(kid);
+    return e;
+  }
+  function field(label, input) {
+    return el("div", {}, el("label", {}, label), input);
+  }
+
+  // Password input with a toggle that reveals the plain text; the <input> keeps its data-f for collect().
+  const EYE_OPEN = '<svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-7 0-11-7-11-7a19.8 19.8 0 0 1 5.06-5.94M9.9 4.24A10.9 10.9 0 0 1 12 4c7 0 11 7 11 7a19.9 19.9 0 0 1-3.17 4.19M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>';
+  function secretInput(input) {
+    const btn = el("button", { type: "button", class: "eye", title: "Show / hide", "aria-label": "Show or hide API key" });
+    btn.innerHTML = EYE_OPEN;
+    btn.addEventListener("click", () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.innerHTML = show ? EYE_OFF : EYE_OPEN;
+    });
+    return el("div", { class: "secret" }, input, btn);
+  }
+
+  function addModelRow(card) {
+    const uid = "m" + nextUid++;
+    const id = el("input", { type: "text", placeholder: "e.g. deepseek-chat", autocomplete: "off", "data-f": "modelId" });
+    const cw = el("input", { type: "number", placeholder: "e.g. 131072", min: "16000", step: "1", "data-f": "contextWindow" });
+    const radio = el("input", { type: "radio", name: "primary", "data-uid": uid });
+    radio.addEventListener("change", () => { primaryUid = uid; });
+    const del = el("button", { class: "icon", title: "Remove model" }, "×");
+    const row = el("div", { class: "model-row", "data-uid": uid }, id, cw, el("div", { class: "pri" }, radio), del);
+    del.addEventListener("click", () => {
+      if (card.querySelectorAll(".model-row[data-uid]").length <= 1) return;
+      if (primaryUid === uid) primaryUid = null;
+      row.remove();
+    });
+    card.querySelector(".model-list").append(row);
+    return row;
+  }
+
+  function addProvider() {
+    const uid = "p" + nextUid++;
+    const baseUrl = el("input", { type: "text", placeholder: "https://api.deepseek.com", autocomplete: "off", "data-f": "baseUrl" });
+    const providerId = el("input", { type: "text", placeholder: "e.g. deepseek", autocomplete: "off", "data-f": "providerId" });
+    const apiKey = el("input", { type: "password", placeholder: "Leave empty for local models", autocomplete: "off", "data-f": "apiKey" });
+    let idEdited = false;
+    providerId.addEventListener("input", () => { idEdited = true; });
+    baseUrl.addEventListener("input", () => {
+      if (!idEdited) providerId.value = suggestId(baseUrl.value);
+    });
+
+    const remove = el("button", { class: "small" }, "Remove Provider");
+    const card = el("div", { class: "card", "data-uid": uid },
+      el("div", { class: "card-head" }, el("b", {}, "Provider"), remove),
+      el("div", { class: "grid" },
+        field("Provider ID (required; lowercase letters, digits, hyphens)", providerId),
+        field("API Key", secretInput(apiKey))),
+      field("Base URL (OpenAI-compatible endpoint)", baseUrl),
+      el("div", { class: "models" },
+        el("div", { class: "models-title" }, "Models"),
+        el("div", { class: "model-row model-head" }, el("div", {}, "Model ID"), el("div", {}, "Context window (tokens)"), el("div", { style: "text-align:center" }, "Primary"), el("div", {})),
+        el("div", { class: "model-list" }),
+        el("button", { class: "small", style: "margin-top:4px" }, "+ Add Model")));
+    card.querySelector(".models > button").addEventListener("click", () => addModelRow(card));
+    remove.addEventListener("click", () => {
+      if ($("providers").children.length <= 1) return;
+      card.querySelectorAll(".model-row[data-uid]").forEach((r) => { if (r.dataset.uid === primaryUid) primaryUid = null; });
+      card.remove();
+      renumber();
+    });
+    $("providers").append(card);
+    addModelRow(card);
+    renumber();
+  }
+
+  function renumber() {
+    [...$("providers").children].forEach((card, i) => {
+      card.querySelector(".card-head b").textContent = "Provider " + (i + 1);
+    });
+  }
+
+  // Reads the form into the shape main expects; returns an error string when something is missing.
+  function collect() {
+    const result = { providers: [], primary: null };
+    for (const [pi, card] of [...$("providers").children].entries()) {
+      const get = (f) => card.querySelector('[data-f="' + f + '"]').value;
+      const models = [];
+      for (const [mi, row] of [...card.querySelectorAll(".model-row[data-uid]")].entries()) {
+        const modelId = row.querySelector('[data-f="modelId"]').value.trim();
+        const cwRaw = row.querySelector('[data-f="contextWindow"]').value.trim();
+        if (!modelId) return "Provider " + (pi + 1) + ": model ID is required";
+        if (!cwRaw) return "Provider " + (pi + 1) + " (" + modelId + "): context window is required";
+        models.push({ modelId, contextWindow: Number(cwRaw) });
+        if (row.dataset.uid === primaryUid) result.primary = { provider: pi, model: mi };
+      }
+      result.providers.push({ providerId: get("providerId"), baseUrl: get("baseUrl"), apiKey: get("apiKey"), models });
+    }
+    if (!result.primary) return "Please choose a primary model";
+    return result;
+  }
+
+  function showError(text) {
+    $("err").textContent = text;
+    $("err").style.display = "block";
+  }
+
+  $("addProvider").onclick = addProvider;
+  $("submit").onclick = async () => {
+    $("err").style.display = "none";
+    const data = collect();
+    if (typeof data === "string") { showError(data); return; }
+    // One continuous loading view: writing the config, then (after ok) starting the gateway.
+    $("loadingText").textContent = "Writing configuration…";
+    $("loadingHint").textContent = "";
+    $("form").style.display = "none";
+    $("loading").style.display = "block";
+    const res = await window.harness.submitSetup(data);
+    if (res.ok) {
+      if (res.mode === "add") {
+        // Stay on this page: the running gateway still has the old config, so say what to do next.
+        $("spinner").style.display = "none";
+        $("loadingText").textContent = "Provider added.";
+        $("loadingHint").textContent = "Restart the gateway (Config → Restart Gateway) for the new provider to take effect.";
+        $("backBtn").style.display = "inline-block";
+        return;
+      }
+      // The main process starts the gateway and swaps this page for the Control UI once it is up.
+      $("loadingText").textContent = "Starting the AI-Harness gateway…";
+      $("loadingHint").textContent = "The first start can take 30 to 60 seconds. Please wait.";
+      return;
+    }
+    $("loading").style.display = "none";
+    $("form").style.display = "block";
+    showError(res.error || "Configuration failed");
+  };
+  $("openCfg").onclick = () => window.harness.openConfigFile();
+  $("quit").onclick = () => window.harness.quit();
+  // "Back to gateway" only exists in add mode, after a provider was written.
+  $("backBtn").onclick = () => window.harness.quit();
+
+  $("installGeniex").onclick = async () => {
+    const btn = $("installGeniex");
+    btn.disabled = true;
+    $("geniexMsg").textContent = "Downloading and launching the GenieX installer. Please follow its prompts…";
+    const res = await window.harness.installGenieX();
+    if (res.ok) {
+      $("geniexMsg").textContent = "Installation finished. The installer changed the system PATH, so restart this app after setup for GenieX to be detected.";
+      return;
+    }
+    $("geniexMsg").textContent = res.error || "Installation failed";
+    btn.disabled = false;
+  };
+
+  window.harness.setupInfo().then((info) => {
+    if (info.mode === "add") {
+      // Leaving the form must not quit the app when a gateway is running behind it.
+      $("quit").textContent = "Cancel";
+      $("reason").textContent = "Add one or more model providers to the existing configuration.";
+    }
+    $("reason").textContent = REASONS[info.problem] || "Please configure a model provider first.";
+    $("appendWarn").style.display = info.hasExistingConfig ? "block" : "none";
+    // Only offered on Windows ARM64, and only when geniex is not already on PATH.
+    $("geniexBox").style.display = info.geniex === "missing" ? "block" : "none";
+  });
+  addProvider();
+</script>
+</body>
+</html>

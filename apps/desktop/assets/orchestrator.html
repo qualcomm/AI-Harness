@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Orchestrator Settings</title>
+<style>
+  body { font-family: "Segoe UI", sans-serif; background: #ffffff; color: #1f2328; margin: 0; padding: 24px 36px 40px; }
+  .wrap { max-width: 740px; margin: 0 auto; }
+  h2 { margin: 0 0 4px; }
+  h3 { margin: 0 0 6px; font-size: 15px; }
+  .sub { color: #57606a; font-size: 13px; margin-bottom: 16px; }
+  .card { border: 1px solid #d8dce1; border-radius: 6px; padding: 14px 16px 16px; margin-top: 16px; background: #f6f8fa; }
+  label { display: block; margin: 12px 0 3px; font-size: 13px; color: #1f2328; font-weight: 600; }
+  .hint { font-size: 12px; color: #6e7781; margin-top: 3px; line-height: 1.45; }
+  input[type=text], input[type=number], select, textarea { width: 100%; box-sizing: border-box; padding: 7px 9px; background: #fff; color: #1f2328; border: 1px solid #c4c9d0; border-radius: 4px; font-size: 14px; font-family: inherit; }
+  textarea { resize: vertical; min-height: 54px; }
+  input::placeholder, textarea::placeholder { color: #9aa1a9; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #e5453a; box-shadow: 0 0 0 2px rgba(229, 69, 58, 0.15); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+  .check input { width: 16px; height: 16px; accent-color: #e5453a; }
+  .status { font-size: 13px; margin: 3px 0; }
+  .ok { color: #1a7f37; } .bad { color: #cf222e; }
+  .info { background: #ddf4ff; border: 1px solid #9ccdf0; color: #0a3069; padding: 8px 12px; border-radius: 4px; font-size: 13px; margin-top: 12px; line-height: 1.45; }
+  .warn { background: #fff8e1; border: 1px solid #f0d27a; color: #7a5a00; padding: 8px 12px; border-radius: 4px; font-size: 13px; margin-top: 12px; line-height: 1.45; }
+  .err { white-space: pre-wrap; background: #ffebe9; border: 1px solid #f5a9a3; color: #a40e26; padding: 8px 12px; border-radius: 4px; font-size: 13px; margin-top: 14px; display: none; }
+  .okmsg { background: #dafbe1; border: 1px solid #8fd6a1; color: #0f5323; padding: 8px 12px; border-radius: 4px; font-size: 13px; margin-top: 14px; display: none; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .desc-row { display: grid; grid-template-columns: 200px 1fr; gap: 10px; align-items: start; margin-top: 10px; }
+  .desc-row .name { font-size: 13px; padding-top: 8px; word-break: break-all; }
+  .count { font-size: 11px; color: #6e7781; text-align: right; }
+  .row { display: flex; gap: 10px; margin-top: 22px; }
+  button { padding: 8px 16px; border-radius: 4px; border: 1px solid #c4c9d0; background: #fff; color: #1f2328; cursor: pointer; font-size: 14px; }
+  button:hover { background: #f3f4f6; }
+  button.primary { background: #e5453a; border-color: #e5453a; color: #fff; }
+  button.primary:hover { background: #d63a30; }
+  button:disabled { opacity: 0.5; cursor: default; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>Orchestrator Settings</h2>
+  <div class="sub">Dragon Task Orchestrator: splits composite requests into subtasks and delegates them to matching agents.</div>
+  <div id="loadErr" class="err"></div>
+
+  <div id="main" style="display:none">
+    <div class="card">
+      <h3>Required agents</h3>
+      <div class="hint">These three internal agents must exist in <code>agents.list</code>. The first-time setup adds them; existing ones are never overwritten.</div>
+      <div id="internal"></div>
+      <div id="allowWarn" class="warn" style="display:none">The gateway's <code>plugins.allow</code> list does not include this plugin, so it will stay disabled even when enabled here. Add <code>dragon-task-orchestrator</code> to that list in the config file.</div>
+    </div>
+
+    <div class="card">
+      <h3>Enable</h3>
+      <div class="check"><input type="checkbox" id="enabled" /><label for="enabled" style="margin:0;font-weight:600">Enable Dynamic Task Decomposition</label></div>
+      <div class="hint">When enabled, composite requests are split into subtasks at runtime and delegated to matching agents. Disabled by default so existing behavior is unaffected.</div>
+      <div class="info">Enabling here only makes the feature available. The mode is also chosen per chat session in the gateway UI and is not saved: set the session's mode to <b>Dynamic</b> there, and choose it again after the gateway restarts.</div>
+    </div>
+
+    <div class="card">
+      <h3>Common settings</h3>
+      <label for="defaultAgentId">Default Agent ID</label>
+      <select id="defaultAgentId"></select>
+      <div class="hint">Fallback agent used when a subtask's classification does not match any known agent. Only agents from <code>agents.list</code> are offered.</div>
+      <div id="defaultAgentWarn" class="warn" style="display:none"></div>
+
+      <div class="grid">
+        <div><label for="f_maxVerifyRetries">Max Verify Retries</label><input type="number" id="f_maxVerifyRetries" />
+          <div class="hint">Max re-delegations to a worker after a failed verify, before the subtask is reported as failed. Default 2.</div></div>
+        <div><label for="f_subtaskTimeoutMs">Subtask Timeout (ms)</label><input type="number" id="f_subtaskTimeoutMs" />
+          <div class="hint">Per-subtask delegation timeout. The default of 300000 is a placeholder; research and writing subtasks have been measured above 380 s.</div></div>
+      </div>
+      <div class="check"><input type="checkbox" id="logging" /><label for="logging" style="margin:0;font-weight:600">Enable Logging</label></div>
+      <div class="hint">Emit info logs for decomposition and delegation activity.</div>
+    </div>
+
+    <div class="card">
+      <h3>PRD Confirmation Gate</h3>
+      <div class="check"><input type="checkbox" id="prd_enabled" /><label for="prd_enabled" style="margin:0;font-weight:600">Hold execution until the operator confirms the plan</label></div>
+      <div class="hint">Control UI only. Chat channels cannot answer the prompt, so enabling it on a chat-only deployment makes every request wait out the timeout first.</div>
+      <div class="grid">
+        <div><label for="prd_timeoutMs">Timeout (ms)</label><input type="number" id="prd_timeoutMs" /></div>
+        <div><label for="prd_maxAdjustRounds">Max Adjust Rounds</label><input type="number" id="prd_maxAdjustRounds" />
+          <div class="hint">How many change requests are honoured before the latest plan runs regardless.</div></div>
+      </div>
+      <label for="prd_onTimeout">On timeout</label>
+      <select id="prd_onTimeout"><option value="">Plugin default (proceed)</option><option value="proceed">proceed — run the plan</option><option value="cancel">cancel — abandon it</option></select>
+    </div>
+
+    <div class="card">
+      <h3>Agent Descriptions</h3>
+      <div class="hint">One-line responsibility per agent, shown to the routing classifier (only the first 150 characters are used). Set this when routing picks the wrong agent. Agents without an entry keep using the opening of their own system prompt.</div>
+      <div id="descriptions"></div>
+      <div id="noAgents" class="hint" style="display:none">No agents other than the internal ones were found in <code>agents.list</code>.</div>
+    </div>
+
+    <details>
+      <summary>Advanced limits</summary>
+      <div class="card" id="advanced"></div>
+    </details>
+
+    <div id="err" class="err"></div>
+    <div id="okmsg" class="okmsg">Saved. Restart the gateway for the changes to take effect.</div>
+    <div id="restartRow" style="display:none;margin-top:10px">
+      <button id="restart">Restart Gateway</button>
+      <span id="restartMsg" class="hint" style="margin-left:8px"></span>
+    </div>
+    <div class="row">
+      <button id="save" class="primary">Save</button>
+      <button id="close">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  // Labels and help text are the plugin's own uiHints (extensions/dragon-task-orchestrator/openclaw.plugin.json).
+  const ADVANCED = [
+    ["maxSubtasks", "Max Subtasks", "Maximum number of subtasks actually executed from a decomposition. Extra subtasks are dropped and reported to the user. Default 4."],
+    ["maxPromptChars", "Max Prompt Characters", "Truncation limit applied to the raw user prompt before it reaches the classifier or decomposer. Default 4000."],
+    ["maxDescriptionChars", "Max Subtask Description Characters", "Truncation limit for each subtask's description text. Default 2000."],
+    ["maxContextChars", "Max Prior-Context Characters", "Truncation limit for one subtask's result when passed as context to a dependent subtask. Lowering it below about 8000 has been observed to make consumers redo work. Default 16000."],
+    ["maxVerifyChars", "Max Verifier Input Characters", "Per-block truncation limit for the text handed to a verifier. Keep it in step with Max Prior-Context Characters. Default 16000."],
+    ["maxFinalReplyChars", "Max Final Reply Characters", "Total length cap on the summarized final reply. Mandatory notices are always preserved. Default 6000."],
+    ["maxTotalSummaryChars", "Max Summary Input Characters", "Total character budget for subtask results fed into the summarization call. Default 8000."],
+    ["maxDepsPerSubtask", "Max Dependencies Per Subtask", "Cap on how many prior-subtask dependencies a single subtask may declare. Default 3."],
+    ["maxNoticeItems", "Max Notice List Items", "Cap on how many items are listed in a single mandatory-notice section. Default 10."],
+    ["maxDelegationHops", "Max Delegation Hops", "Cap on how many times a subtask delegation may be re-routed before it is answered in place. Default 3."],
+  ];
+  let ranges = {};
+
+  function numInput(id, min, max) {
+    const i = $(id);
+    i.min = String(min); i.max = String(max); i.step = "1";
+    i.placeholder = "Plugin default (" + min + " – " + max + ")";
+  }
+  function val(id) { return $(id).value.trim(); }
+
+  function buildAdvanced() {
+    const box = $("advanced");
+    box.style.marginTop = "0";
+    for (const [key, label, help] of ADVANCED) {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = '<label for="f_' + key + '"></label><input type="number" id="f_' + key + '" /><div class="hint"></div>';
+      wrap.querySelector("label").textContent = label;
+      wrap.querySelector(".hint").textContent = help;
+      box.append(wrap);
+    }
+  }
+
+  function descRow(id, text) {
+    const row = document.createElement("div");
+    row.className = "desc-row";
+    const name = document.createElement("div");
+    name.className = "name"; name.textContent = id;
+    const right = document.createElement("div");
+    const ta = document.createElement("textarea");
+    ta.dataset.agent = id; ta.value = text || "";
+    ta.placeholder = "e.g. Web search and fact-checking, with citations.";
+    const count = document.createElement("div");
+    count.className = "count";
+    const update = () => { count.textContent = ta.value.length + " chars" + (ta.value.length > 150 ? " (only the first 150 are used)" : ""); };
+    ta.addEventListener("input", update); update();
+    right.append(ta, count);
+    row.append(name, right);
+    return row;
+  }
+
+  function fill(state, intFields) {
+    for (const f of intFields) ranges[f.key] = f;
+    buildAdvanced();
+    const c = state.config || {};
+
+    $("internal").innerHTML = "";
+    for (const a of state.internalAgents) {
+      const d = document.createElement("div");
+      d.className = "status " + (a.present ? "ok" : "bad");
+      d.textContent = (a.present ? "✓ " : "✗ ") + a.id + (a.present ? "" : " — missing");
+      $("internal").append(d);
+    }
+    $("allowWarn").style.display = state.blockedByAllowlist ? "block" : "none";
+    $("enabled").checked = state.enabled;
+    $("logging").checked = c.logging === true;
+
+    const sel = $("defaultAgentId");
+    sel.innerHTML = "";
+    const none = document.createElement("option");
+    none.value = ""; none.textContent = "Plugin default (\"default\")";
+    sel.append(none);
+    for (const a of state.agents) {
+      const o = document.createElement("option");
+      o.value = a.id; o.textContent = a.id;
+      sel.append(o);
+    }
+    sel.value = typeof c.defaultAgentId === "string" ? c.defaultAgentId : "";
+    // The plugin falls back to "default", which most fresh configs do not have.
+    const configured = typeof c.defaultAgentId === "string" ? c.defaultAgentId : "";
+    const effective = configured || "default";
+    if (!state.agents.some((a) => a.id === effective)) {
+      $("defaultAgentWarn").textContent = configured
+        ? 'The default agent "' + configured + '" no longer exists in agents.list (it may have been deleted). A default agent is required: choose one below and save.'
+        : 'No default agent is set, and the plugin\'s built-in fallback "default" does not exist in agents.list. A default agent is required: choose one below and save.';
+      $("defaultAgentWarn").style.display = "block";
+      // A stale id is not in the list, so the select would silently show "Plugin default"; make the problem visible.
+      if (configured) {
+        const o = document.createElement("option");
+        o.value = configured; o.textContent = configured + " (missing)"; o.selected = true;
+        sel.append(o);
+      }
+    }
+
+    for (const key of ["maxVerifyRetries", "subtaskTimeoutMs", ...ADVANCED.map((a) => a[0])]) {
+      const f = ranges[key];
+      numInput("f_" + key, f.min, f.max);
+      if (typeof c[key] === "number") $("f_" + key).value = String(c[key]);
+    }
+    const prd = c.prdConfirmation || {};
+    numInput("prd_timeoutMs", 1000, 3600000);
+    numInput("prd_maxAdjustRounds", 0, 10);
+    $("prd_enabled").checked = prd.enabled === true;
+    if (typeof prd.timeoutMs === "number") $("prd_timeoutMs").value = String(prd.timeoutMs);
+    if (typeof prd.maxAdjustRounds === "number") $("prd_maxAdjustRounds").value = String(prd.maxAdjustRounds);
+    $("prd_onTimeout").value = prd.onTimeout === "proceed" || prd.onTimeout === "cancel" ? prd.onTimeout : "";
+
+    const descs = c.agentDescriptions && typeof c.agentDescriptions === "object" ? c.agentDescriptions : {};
+    $("descriptions").innerHTML = "";
+    $("noAgents").style.display = state.agents.length === 0 ? "block" : "none";
+    for (const a of state.agents) $("descriptions").append(descRow(a.id, typeof descs[a.id] === "string" ? descs[a.id] : ""));
+  }
+
+  function collect() {
+    const fields = {};
+    for (const key of ["maxVerifyRetries", "subtaskTimeoutMs", ...ADVANCED.map((a) => a[0])]) fields[key] = val("f_" + key);
+    const agentDescriptions = {};
+    document.querySelectorAll("textarea[data-agent]").forEach((t) => { agentDescriptions[t.dataset.agent] = t.value; });
+    return {
+      enabled: $("enabled").checked,
+      fields,
+      logging: $("logging").checked ? true : null,
+      defaultAgentId: $("defaultAgentId").value || null,
+      prdConfirmation: {
+        enabled: $("prd_enabled").checked ? true : undefined,
+        timeoutMs: val("prd_timeoutMs"),
+        maxAdjustRounds: val("prd_maxAdjustRounds"),
+        onTimeout: $("prd_onTimeout").value,
+      },
+      agentDescriptions,
+    };
+  }
+
+  $("save").onclick = async () => {
+    $("err").style.display = "none"; $("okmsg").style.display = "none";
+    $("save").disabled = true;
+    const res = await window.orchestrator.save(collect());
+    $("save").disabled = false;
+    if (res.ok) { $("okmsg").style.display = "block"; $("restartRow").style.display = "block"; $("restartMsg").textContent = ""; return; }
+    $("err").textContent = res.error || "Save failed";
+    $("err").style.display = "block";
+  };
+  $("restart").onclick = async () => {
+    $("restart").disabled = true; $("restartMsg").textContent = "";
+    const res = await window.orchestrator.restartGateway();
+    $("restart").disabled = false;
+    if (res.ok) { $("restartMsg").textContent = "Restarting… the main window will reload when the gateway is back."; return; }
+    $("restartMsg").textContent = res.cancelled ? "" : (res.error || "Restart failed");
+  };
+  $("close").onclick = () => window.orchestrator.close();
+
+  window.orchestrator.load().then((res) => {
+    if (!res || res.error) {
+      $("loadErr").textContent = (res && res.error) || "Could not load settings";
+      $("loadErr").style.display = "block";
+      return;
+    }
+    $("main").style.display = "block";
+    fill(res.state, res.intFields);
+  });
+</script>
+</body>
+</html>

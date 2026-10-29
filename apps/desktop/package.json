@@ -1,0 +1,20 @@
+{
+  "name": "ai-harness-desktop",
+  "version": "1.0.1",
+  "private": true,
+  "description": "AI-Harness desktop shell: hosts the gateway and the Control UI",
+  "main": "dist/main/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "pnpm build && electron .",
+    "prepare-stage": "node scripts/stage.mjs",
+    "dist": "pnpm build && pnpm prepare-stage && electron-builder --win --arm64"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "electron": "^35.7.5",
+    "electron-builder": "^26.8.1",
+    "typescript": "^5.8.0"
+  }
+}

@@ -17,7 +17,7 @@ import { ChatState, loadChatHistory } from "./controllers/chat.ts";
 import { loadSessions } from "./controllers/sessions.ts";
 import { icons } from "./icons.ts";
 import { iconForTab, pathForTab, titleForTab, type Tab } from "./navigation.ts";
-import { parseAgentSessionKey } from "./session-key.ts";
+import { buildAgentMainSessionKey, parseAgentSessionKey } from "./session-key.ts";
 import { normalizeLowercaseStringOrEmpty, normalizeOptionalString } from "./string-coerce.ts";
 import type { ThemeMode } from "./theme.ts";
 import {
@@ -1015,6 +1015,16 @@ export function resolveSessionOptionGroups(
     addOption(row.key);
   }
   addOption(sessionKey);
+
+  // Agents come from `agents.list`, sessions from `sessions.list`: an agent that
+  // has never been talked to has no session row, so without this it could not be
+  // picked at all. Offer its main session; the gateway creates it on first send.
+  // Appended after real sessions so existing groups keep their order.
+  const configuredAgents = state.agentsList?.agents ?? [];
+  const mainKey = state.agentsList?.mainKey;
+  for (const agent of configuredAgents) {
+    addOption(buildAgentMainSessionKey({ agentId: agent.id, mainKey }));
+  }
 
   for (const group of groups.values()) {
     const counts = new Map<string, number>();

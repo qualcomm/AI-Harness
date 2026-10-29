@@ -131,7 +131,8 @@ describe("video_chapters_search tool", () => {
 
     const result = await tool.execute("call-6", { video: videoPath, query: "dunk" });
 
-    expect(result.details).toEqual({
+    // `details` also carries `media` (the extracted frame paths); only the matches matter here.
+    expect(result.details).toMatchObject({
       matches: [
         { start: 0, end: 6, title: "Basketball Action", desc: "A player dribbles.", score: 0.9 },
       ],
@@ -149,7 +150,7 @@ describe("video_chapters_search tool", () => {
       embeddings: expect.objectContaining({ model: "bge-m3" }),
     });
     expect(searchVideoChapterSegments).not.toHaveBeenCalled();
-    expect(result.details).toEqual({
+    expect(result.details).toMatchObject({
       matches: [
         {
           video: "C:\\videos\\ouwen.mp4",
@@ -224,7 +225,33 @@ describe("video_chapters_search tool", () => {
       const imageBlocks = result.content.filter((block: { type: string }) => block.type === "image");
       expect(imageBlocks).toHaveLength(1);
       // The text/json result is untouched by the partial frame failure.
-      expect(result.details).toEqual({ matches: fiveMatches().slice(0, 2) });
+      expect(result.details).toMatchObject({ matches: fiveMatches().slice(0, 2) });
+    });
+
+    it("reports the extracted frame paths as structured media, only for frames that succeeded", async () => {
+      searchAllIndexedSegments.mockResolvedValueOnce(fiveMatches().slice(0, 2));
+      extractVideoFrame.mockRejectedValueOnce(new Error("ffmpeg frame extraction failed"));
+      const tool = createVideoChaptersSearchTool(fakeApi({ toolDir: "C:\tools\vc" }));
+
+      const result = await tool.execute("call-12", { query: "dunk" });
+
+      // The model may never write a MEDIA: line, so the host needs the paths itself.
+      const mediaUrls = (result.details as { media?: { mediaUrls?: string[] } }).media?.mediaUrls;
+      const imagePaths = (imageResultFromFile.mock.calls as Array<[{ path: string }]>).map(
+        ([call]) => call.path,
+      );
+      expect(mediaUrls).toEqual(imagePaths);
+      expect(mediaUrls).toHaveLength(1);
+    });
+
+    it("adds no media field when no frame could be extracted", async () => {
+      searchAllIndexedSegments.mockResolvedValueOnce(fiveMatches().slice(0, 1));
+      extractVideoFrame.mockRejectedValueOnce(new Error("ffmpeg frame extraction failed"));
+      const tool = createVideoChaptersSearchTool(fakeApi({ toolDir: "C:\tools\vc" }));
+
+      const result = await tool.execute("call-13", { query: "dunk" });
+
+      expect(result.details).toEqual({ matches: fiveMatches().slice(0, 1) });
     });
   });
 });

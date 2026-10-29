@@ -1,0 +1,12 @@
+# Standalone root so the desktop app installs independently of the main workspace.
+packages:
+  - "."
+
+# Newer pnpm reads allowBuilds; pnpm 10 reads onlyBuiltDependencies.
+allowBuilds:
+  electron: true
+  electron-winstaller: true
+
+onlyBuiltDependencies:
+  - electron
+  - electron-winstaller

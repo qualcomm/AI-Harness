@@ -1,0 +1,21 @@
+appId: com.qualcomm.ai-harness
+productName: AI-Harness
+directories:
+  output: release
+files:
+  - dist/**
+  - assets/**
+  - package.json
+# M1: the gateway payload is staged into stage/ by a later packaging step
+# (portable Node in stage/runtime, built openclaw in stage/harness).
+extraResources:
+  - from: stage
+    to: .
+    filter:
+      - "**/*"
+win:
+  icon: assets/icon.ico
+  target:
+    - target: zip
+      arch: arm64
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}

@@ -37,6 +37,7 @@ import {
   parseSessionKey,
   resolveAssistantAttachmentAuthToken,
   resolveSessionDisplayName,
+  resolveSessionOptionGroups,
   switchChatSession,
 } from "./app-render.helpers.ts";
 import type { AppViewState } from "./app-view-state.ts";
@@ -486,5 +487,50 @@ describe("switchChatSession", () => {
       client: state.client,
       agentId: undefined,
     });
+  });
+});
+
+describe("resolveSessionOptionGroups", () => {
+  function stateWith(agentsList: unknown) {
+    return { agentsList, sessionsHideCron: true } as never;
+  }
+  const agents = (...ids: string[]) => ({
+    defaultId: ids[0] ?? "main",
+    mainKey: "main",
+    scope: "per-sender",
+    agents: ids.map((id) => ({ id })),
+  });
+  const session = (key: string) => ({ key, kind: "direct" }) as never;
+
+  it("offers a configured agent that has no session yet", () => {
+    // The picker is built from sessions, so an agent nobody has talked to would
+    // otherwise be impossible to select.
+    const groups = resolveSessionOptionGroups(
+      stateWith(agents("default", "weather")),
+      "agent:default:main",
+      { sessions: [session("agent:default:main")] } as never,
+    );
+    expect(groups.map((group) => group.id)).toEqual(["agent:default", "agent:weather"]);
+    expect(groups[1]?.options.map((option) => option.key)).toEqual(["agent:weather:main"]);
+  });
+
+  it("does not duplicate an agent that already has sessions", () => {
+    const groups = resolveSessionOptionGroups(
+      stateWith(agents("default")),
+      "agent:default:main",
+      { sessions: [session("agent:default:main"), session("agent:default:work")] } as never,
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.options.map((option) => option.key)).toEqual([
+      "agent:default:main",
+      "agent:default:work",
+    ]);
+  });
+
+  it("keeps working before the agent list has loaded", () => {
+    const groups = resolveSessionOptionGroups(stateWith(null), "agent:default:main", {
+      sessions: [session("agent:default:main")],
+    } as never);
+    expect(groups.map((group) => group.id)).toEqual(["agent:default"]);
   });
 });

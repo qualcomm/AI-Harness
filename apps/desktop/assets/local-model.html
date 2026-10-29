@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Local Model Settings</title>
+<style>
+  body { font-family: "Segoe UI", sans-serif; background: #fff; color: #1f2328; margin: 0; padding: 24px 36px 40px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h2 { margin: 0 0 4px; }
+  h3 { margin: 0 0 6px; font-size: 15px; }
+  .sub { color: #57606a; font-size: 13px; margin-bottom: 16px; }
+  .card { border: 1px solid #d8dce1; border-radius: 6px; padding: 14px 16px 16px; margin-top: 16px; background: #f6f8fa; }
+  label { display: block; margin: 12px 0 3px; font-size: 13px; font-weight: 600; }
+  .hint { font-size: 12px; color: #6e7781; margin-top: 3px; line-height: 1.45; }
+  input[type=text], input[type=number], select { width: 100%; padding: 7px 9px; background: #fff; color: #1f2328; border: 1px solid #c4c9d0; border-radius: 4px; font-size: 14px; font-family: inherit; box-sizing: border-box; }
+  input::placeholder { color: #9aa1a9; }
+  input:focus, select:focus { outline: none; border-color: #e5453a; box-shadow: 0 0 0 2px rgba(229,69,58,.15); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+  .check input { width: 16px; height: 16px; accent-color: #e5453a; }
+  .banner { padding: 8px 12px; border-radius: 4px; font-size: 13px; margin-top: 12px; line-height: 1.45; }
+  .info { background: #ddf4ff; border: 1px solid #9ccdf0; color: #0a3069; }
+  .warn { background: #fff8e1; border: 1px solid #f0d27a; color: #7a5a00; }
+  .err { white-space: pre-wrap; background: #ffebe9; border: 1px solid #f5a9a3; color: #a40e26; display: none; }
+  .okmsg { background: #dafbe1; border: 1px solid #8fd6a1; color: #0f5323; display: none; }
+  .model-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .model-name { font-weight: 600; font-size: 14px; word-break: break-all; }
+  .tag { font-size: 11px; color: #6e7781; font-weight: 400; margin-left: 6px; }
+  .tag.def { color: #9a6700; }
+  .row { display: flex; gap: 10px; margin-top: 22px; }
+  button { padding: 8px 16px; border-radius: 4px; border: 1px solid #c4c9d0; background: #fff; color: #1f2328; cursor: pointer; font-size: 14px; }
+  button:hover { background: #f3f4f6; }
+  button.primary { background: #e5453a; border-color: #e5453a; color: #fff; }
+  button.primary:hover { background: #d63a30; }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; font-size: 13px; color: #57606a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>Local Model Settings</h2>
+  <div class="sub">On-device inference with GenieX: the <code>geniex</code> provider and the <code>geniex-manager</code> plugin.</div>
+  <div id="loadErr" class="banner err"></div>
+
+  <div id="main" style="display:none">
+    <div class="card">
+      <h3>Enable</h3>
+      <div class="check"><input type="checkbox" id="enabled" /><label for="enabled" style="margin:0">Enable local models (GenieX)</label></div>
+      <div class="hint">Turns on both <code>geniex</code> and <code>geniex-manager</code>. Turning it off disables both explicitly, so they stay off even when GenieX is installed.</div>
+      <div id="partial" class="banner warn" style="display:none">Only one of the two plugins is enabled in the configuration. Saving will set both to the state chosen above.</div>
+      <div id="notInstalled" class="banner warn" style="display:none">GenieX was not found on PATH, so enabling it now has no effect until GenieX is installed and this app is restarted.</div>
+      <div id="unsupported" class="banner warn" style="display:none">GenieX supports Windows ARM64 only; this machine is not supported.</div>
+      <div id="allowWarn" class="banner warn" style="display:none">The gateway's <code>plugins.allow</code> list does not include <code>geniex</code> and <code>geniex-manager</code>, so they stay disabled even when enabled here. Add both to that list in the configuration file.</div>
+    </div>
+
+    <h3 style="margin-top:22px">Models</h3>
+    <div class="hint">Every <code>geniex/…</code> model referenced in <code>agents.defaults.models</code>, plus any model that already has settings. Parameters are optional; a blank field uses the GenieX default.</div>
+    <div id="models"></div>
+    <div id="noModels" class="hint" style="display:none;margin-top:10px">No GenieX models are referenced in the configuration yet.</div>
+    <div class="row" style="margin-top:12px"><button id="addModel" class="small">+ Add model settings</button></div>
+
+    <div id="err" class="banner err"></div>
+    <div id="okmsg" class="banner okmsg">Saved. Restart the gateway for the changes to take effect.</div>
+    <div id="restartRow" style="display:none;margin-top:10px">
+      <button id="restart">Restart Gateway</button>
+      <span id="restartMsg" class="hint" style="margin-left:8px"></span>
+    </div>
+    <div class="row">
+      <button id="save" class="primary">Save</button>
+      <button id="close">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let rows = [];   // { key, ref, inheritedFromBareName, settings, extra }
+
+  // Field help text is the geniex plugin's own schema description.
+  const NUM = [
+    ["contextSize", "Context size", "llama_cpp context size (nctx). Ignored by qairt models.", "e.g. 32768", 1],
+    ["gpuLayers", "GPU layers", "llama_cpp layers to offload (ngl): 0 = pure CPU, -1 = all layers. Ignored by qairt models.", "e.g. -1", -1],
+  ];
+  const SPEC = [
+    ["specDraftTokens", "Draft tokens (max)", "Max draft tokens per verification step (spec_n_max). GenieX default is 3.", "default 3", 1],
+    ["specDraftMin", "Draft tokens (min)", "Min draft tokens per step (spec_n_min).", "", 1],
+  ];
+
+  function el(tag, attrs = {}, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") e.className = v; else e.setAttribute(k, v);
+    }
+    for (const kid of kids) e.append(kid);
+    return e;
+  }
+  function numField(cardData, key, label, help, ph, min) {
+    const i = el("input", { type: "number", step: "1", min: String(min), placeholder: ph || "default" });
+    const v = cardData.settings[key];
+    if (typeof v === "number") i.value = String(v);
+    i.dataset.f = key;
+    const wrap = el("div", {}, el("label", {}, label), i, el("div", { class: "hint" }, help));
+    return wrap;
+  }
+
+  function renderCard(r, index) {
+    const head = el("div", { class: "model-head" });
+    const name = el("span", { class: "model-name" }, r.key);
+    if (r.ref === null) name.append(el("span", { class: "tag" }, "not in agents.defaults.models"));
+    if (r.inheritedFromBareName) name.append(el("span", { class: "tag" }, "settings come from the bare-name entry"));
+    const hasAny = Object.keys(r.settings).length > 0;
+    if (!hasAny) name.append(el("span", { class: "tag def" }, "using GenieX defaults"));
+    head.append(name);
+    if (r.ref === null) {
+      const rm = el("button", { class: "small" }, "Remove");
+      rm.onclick = () => { collect(); rows.splice(index, 1); render(); };
+      head.append(rm);
+    }
+
+    const card = el("div", { class: "card" }, head);
+    card.dataset.key = r.key;
+
+    const sel = el("select", { "data-f": "compute" });
+    for (const [v, t] of [["", "Default"], ["cpu", "cpu"], ["gpu", "gpu"], ["npu", "npu"], ["hybrid", "hybrid"]]) {
+      const o = el("option", { value: v }, t);
+      if ((r.settings.compute || "") === v) o.selected = true;
+      sel.append(o);
+    }
+    card.append(el("div", { class: "grid" },
+      el("div", {}, el("label", {}, "Compute unit"), sel,
+        el("div", { class: "hint" }, "Compute unit to request. qairt models ignore this and always run on the NPU; only llama_cpp (GGUF) models offer a choice.")),
+      numField(r, ...NUM[0])));
+    card.append(el("div", { class: "grid" }, numField(r, ...NUM[1]), el("div", {})));
+
+    const spec = el("details", {}, el("summary", {}, "Speculative decoding (llama_cpp, text-only)"));
+    if (r.settings.specDraftModel) spec.open = true;
+    const draft = el("input", { type: "text", placeholder: "org/repo[:precision]", autocomplete: "off", "data-f": "specDraftModel" });
+    draft.value = r.settings.specDraftModel || "";
+    spec.append(el("label", {}, "Draft model"), draft,
+      el("div", { class: "hint" }, "Draft model for MTP speculative decoding. Must already be pulled. The three values below only apply when a draft model is set; without one they are not saved."));
+    const g = el("div", { class: "grid" }, numField(r, ...SPEC[0]), numField(r, ...SPEC[1]));
+    spec.append(g);
+    const p = el("input", { type: "number", step: "0.05", min: "0", max: "1", placeholder: "0 – 1", "data-f": "specDraftPMin" });
+    if (typeof r.settings.specDraftPMin === "number") p.value = String(r.settings.specDraftPMin);
+    spec.append(el("div", { class: "grid" }, el("div", {}, el("label", {}, "Draft confidence floor"), p,
+      el("div", { class: "hint" }, "Draft stops proposing below this confidence (spec_p_min), between 0 and 1.")), el("div", {})));
+    card.append(spec);
+    return card;
+  }
+
+  function render() {
+    const box = $("models");
+    box.innerHTML = "";
+    rows.forEach((r, i) => box.append(renderCard(r, i)));
+    $("noModels").style.display = rows.length === 0 ? "block" : "none";
+  }
+
+  // Reads the visible fields back into rows.
+  function collect() {
+    const cards = [...$("models").children];
+    cards.forEach((card, i) => {
+      const s = {};
+      card.querySelectorAll("[data-f]").forEach((f) => {
+        const v = f.value.trim();
+        if (v !== "") s[f.dataset.f] = v;
+      });
+      rows[i].settings = s;
+    });
+  }
+
+  function showMsg(id, text) { $(id).textContent = text; $(id).style.display = text ? "block" : "none"; }
+
+  $("addModel").onclick = () => {
+    collect();
+    // window.prompt is unavailable in a sandboxed window, so ask inline.
+    if ($("newKeyInput")) return;
+    const row = el("div", { class: "card", id: "newKeyBox" },
+      el("label", {}, "Model key (name or name:precision, without the geniex/ prefix)"),
+      el("input", { type: "text", id: "newKeyInput", placeholder: "e.g. unsloth/Qwen3.8-27B-GGUF:Q4_0", autocomplete: "off" }),
+      el("div", { class: "hint" }, "A bare name applies to every precision of that model."));
+    const ok = el("button", { class: "small", style: "margin-top:8px" }, "Add");
+    ok.onclick = () => {
+      const k = $("newKeyInput").value.trim();
+      if (!k || /\s/.test(k)) { showMsg("err", "The model key must not be empty or contain spaces."); return; }
+      if (rows.some((r) => r.key === k)) { showMsg("err", "That model is already listed."); return; }
+      showMsg("err", "");
+      rows.push({ key: k, ref: null, inheritedFromBareName: false, settings: {} });
+      $("newKeyBox").remove();
+      render();
+    };
+    row.append(ok);
+    $("models").after(row);
+  };
+
+  $("save").onclick = async () => {
+    collect();
+    showMsg("err", ""); showMsg("okmsg", "");
+    $("save").disabled = true;
+    const res = await window.localModelApi.save({
+      enabled: $("enabled").checked,
+      models: rows.map((r) => ({ key: r.key, settings: r.settings })),
+    });
+    $("save").disabled = false;
+    if (!res.ok) { showMsg("err", res.error || "Save failed"); return; }
+    $("okmsg").style.display = "block";
+    $("restartRow").style.display = "block"; $("restartMsg").textContent = "";
+    await load();
+  };
+  $("restart").onclick = async () => {
+    $("restart").disabled = true; $("restartMsg").textContent = "";
+    const res = await window.localModelApi.restartGateway();
+    $("restart").disabled = false;
+    if (res.ok) { $("restartMsg").textContent = "Restarting… the main window will reload when the gateway is back."; return; }
+    $("restartMsg").textContent = res.cancelled ? "" : (res.error || "Restart failed");
+  };
+  $("close").onclick = () => window.localModelApi.close();
+
+  async function load() {
+    const res = await window.localModelApi.load();
+    if (!res || res.error) { showMsg("loadErr", (res && res.error) || "Could not load settings"); return; }
+    const s = res.state;
+    $("main").style.display = "block";
+    $("enabled").checked = s.enabled;
+    $("partial").style.display = s.partial ? "block" : "none";
+    $("allowWarn").style.display = s.blockedByAllowlist ? "block" : "none";
+    $("notInstalled").style.display = s.genieX === "missing" ? "block" : "none";
+    $("unsupported").style.display = s.genieX === "unsupported" ? "block" : "none";
+    rows = s.rows;
+    render();
+  }
+  load();
+</script>
+</body>
+</html>

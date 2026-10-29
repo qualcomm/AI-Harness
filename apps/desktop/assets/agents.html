@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Agent Settings</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", sans-serif; background: #fff; color: #1f2328; margin: 0; height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 16px 24px 10px; border-bottom: 1px solid #e3e5e8; }
+  h2 { margin: 0 0 2px; }
+  .sub { color: #57606a; font-size: 13px; }
+  .body { flex: 1; display: flex; min-height: 0; }
+  .list { width: 250px; border-right: 1px solid #e3e5e8; overflow-y: auto; padding: 10px; background: #f6f8fa; }
+  .list h4 { margin: 12px 4px 6px; font-size: 12px; color: #6e7781; text-transform: uppercase; letter-spacing: .04em; }
+  .item { padding: 8px 10px; border-radius: 4px; cursor: pointer; font-size: 14px; display: flex; justify-content: space-between; align-items: center; word-break: break-all; }
+  .item:hover { background: #eaeef2; }
+  .item.sel { background: #ffe9e7; color: #a40e26; font-weight: 600; }
+  .item.removed { text-decoration: line-through; color: #8c959f; }
+  .tag { font-size: 11px; color: #6e7781; font-weight: 400; margin-left: 6px; white-space: nowrap; }
+  .form { flex: 1; overflow-y: auto; padding: 16px 28px 28px; }
+  label { display: block; margin: 14px 0 4px; font-size: 13px; font-weight: 600; }
+  .hint { font-size: 12px; color: #6e7781; margin-top: 3px; line-height: 1.45; }
+  input[type=text], select, textarea { width: 100%; padding: 7px 9px; background: #fff; color: #1f2328; border: 1px solid #c4c9d0; border-radius: 4px; font-size: 14px; font-family: inherit; }
+  textarea { resize: vertical; }
+  textarea.prompt { min-height: 190px; font-family: Consolas, monospace; font-size: 13px; }
+  textarea.lines { min-height: 84px; font-family: Consolas, monospace; font-size: 13px; }
+  input:disabled, select:disabled, textarea:disabled { background: #f3f4f6; color: #6e7781; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #e5453a; box-shadow: 0 0 0 2px rgba(229,69,58,.15); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .banner { padding: 8px 12px; border-radius: 4px; font-size: 13px; margin-top: 12px; line-height: 1.45; }
+  .info { background: #ddf4ff; border: 1px solid #9ccdf0; color: #0a3069; }
+  .warn { background: #fff8e1; border: 1px solid #f0d27a; color: #7a5a00; }
+  .err { white-space: pre-wrap; background: #ffebe9; border: 1px solid #f5a9a3; color: #a40e26; display: none; }
+  .okmsg { background: #dafbe1; border: 1px solid #8fd6a1; color: #0f5323; display: none; }
+  footer { border-top: 1px solid #e3e5e8; padding: 10px 24px; background: #fff; }
+  footer .row { display: flex; gap: 10px; align-items: center; }
+  .spacer { flex: 1; }
+  button { padding: 7px 14px; border-radius: 4px; border: 1px solid #c4c9d0; background: #fff; color: #1f2328; cursor: pointer; font-size: 14px; }
+  button:hover { background: #f3f4f6; }
+  button.primary { background: #e5453a; border-color: #e5453a; color: #fff; }
+  button.primary:hover { background: #d63a30; }
+  button.danger { color: #cf222e; }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .empty { color: #6e7781; font-size: 14px; padding: 40px 0; text-align: center; }
+  #replaceBox { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h2>Agent Settings</h2>
+  <div class="sub">Edit <code>agents.list</code> in the configuration file. Changes take effect after the gateway restarts.</div>
+  <div id="loadErr" class="banner err"></div>
+</header>
+
+<div class="body" id="bodyArea" style="display:none">
+  <div class="list">
+    <button id="addAgent" class="small" style="width:100%">+ New Agent</button>
+    <h4>Agents</h4>
+    <div id="bizList"></div>
+    <h4>Orchestrator (read-only)</h4>
+    <div id="internalList"></div>
+  </div>
+  <div class="form" id="formArea"><div class="empty">Select an agent, or create a new one.</div></div>
+</div>
+
+<footer id="footer" style="display:none">
+  <div id="err" class="banner err" style="margin:0 0 8px"></div>
+  <div id="okmsg" class="banner okmsg" style="margin:0 0 8px"></div>
+  <div id="restartRow" style="display:none;margin:0 0 8px">
+    <button id="restart" class="small">Restart Gateway</button>
+    <span id="restartMsg" class="hint" style="margin-left:8px"></span>
+  </div>
+  <div id="replaceBox" class="banner warn" style="margin:0 0 8px">
+    <b id="replaceTitle"></b> is the orchestrator's default agent and is being deleted. Choose a new default agent:
+    <select id="replaceSel" style="margin-top:6px"></select>
+  </div>
+  <div class="row">
+    <span id="status" class="hint"></span><span class="spacer"></span>
+    <button id="save" class="primary">Save</button>
+    <button id="close">Close</button>
+  </div>
+</footer>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const PROFILES = ["", "minimal", "coding", "messaging", "full"];
+  let agents = [];          // working copy of non-internal agents
+  let internals = [];       // read-only dt-* agents
+  let originalIds = new Set();
+  let modelChoices = [];
+  let orchestratorDefault = null;
+  let selected = null;      // index in agents, or -1 for none
+  let newCounter = 0;
+
+  const ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+  const lines = (s) => s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const joinLines = (a) => (a || []).join("\n");
+
+  function renderList() {
+    const biz = $("bizList");
+    biz.innerHTML = "";
+    agents.forEach((a, i) => {
+      const d = document.createElement("div");
+      d.className = "item" + (i === selected ? " sel" : "") + (a._removed ? " removed" : "");
+      const name = document.createElement("span");
+      name.textContent = a.id || "(new agent)";
+      d.append(name);
+      if (a._isNew) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "new"; d.append(t); }
+      if (a.id && a.id === orchestratorDefault) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "orchestrator default"; d.append(t); }
+      d.onclick = () => { readForm(); selected = i; renderList(); renderForm(); };
+      biz.append(d);
+    });
+    const int = $("internalList");
+    int.innerHTML = "";
+    internals.forEach((a) => {
+      const d = document.createElement("div");
+      d.className = "item";
+      d.textContent = a.id;
+      d.onclick = () => { readForm(); selected = "internal:" + a.id; renderList(); renderForm(); };
+      if (selected === "internal:" + a.id) d.classList.add("sel");
+      int.append(d);
+    });
+  }
+
+  function opt(value, label, sel) {
+    const o = document.createElement("option");
+    o.value = value; o.textContent = label; if (sel) o.selected = true; return o;
+  }
+
+  function renderForm() {
+    const area = $("formArea");
+    area.innerHTML = "";
+    if (typeof selected === "string") {
+      const a = internals.find((x) => "internal:" + x.id === selected);
+      if (!a) return;
+      area.innerHTML = '<div class="banner info">This agent is managed by the Dragon Task Orchestrator and is shown read-only. It cannot be edited or deleted here.</div>';
+      const f = document.createElement("div");
+      f.innerHTML = '<label>ID</label><input type="text" disabled><label>System prompt</label><textarea class="prompt" disabled></textarea><label>Tools</label><textarea class="lines" disabled></textarea>';
+      const ins = f.querySelectorAll("input,textarea");
+      ins[0].value = a.id; ins[1].value = a.systemPromptOverride;
+      ins[2].value = "profile: " + (a.toolsProfile || "(default)") + "\nallow: " + (a.toolsAllow.join(", ") || "(none)") + "\ndeny: " + (a.toolsDeny.join(", ") || "(none)");
+      area.append(f);
+      return;
+    }
+    if (selected === null || !agents[selected]) {
+      area.innerHTML = '<div class="empty">Select an agent, or create a new one.</div>';
+      return;
+    }
+    const a = agents[selected];
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <div class="grid">
+        <div><label for="f_id">Agent ID</label><input type="text" id="f_id" autocomplete="off" />
+          <div class="hint">Lowercase letters, digits and hyphens. Cannot be changed after the agent is saved.</div></div>
+        <div><label for="f_model">Model</label><select id="f_model"></select>
+          <div class="hint">Leave on "Inherit default" to use <code>agents.defaults</code>.</div></div>
+      </div>
+      <label for="f_prompt">System prompt</label>
+      <textarea id="f_prompt" class="prompt" placeholder="Instructions for this agent (optional)"></textarea>
+      <div class="hint">Replaces the assembled system prompt for this agent. Leave empty to use the default.</div>
+      <label for="f_skills">Skills <span style="font-weight:400;color:#6e7781">(one per line)</span></label>
+      <textarea id="f_skills" class="lines" placeholder="e.g. video-frame-open"></textarea>
+      <div class="grid">
+        <div><label for="f_profile">Tools profile</label><select id="f_profile"></select></div>
+        <div></div>
+      </div>
+      <div class="grid">
+        <div><label for="f_allow">Allowed tools <span style="font-weight:400;color:#6e7781">(one per line)</span></label>
+          <textarea id="f_allow" class="lines" placeholder="e.g. exec"></textarea>
+          <div class="hint">When set, only these tools are available on top of the profile.</div></div>
+        <div><label for="f_deny">Denied tools <span style="font-weight:400;color:#6e7781">(one per line)</span></label>
+          <textarea id="f_deny" class="lines" placeholder="* denies everything"></textarea></div>
+      </div>
+      <div id="otherNote" class="banner info" style="display:none">This agent has additional settings that are not shown here (for example workspace, sandbox or tool options). They are kept unchanged when you save.</div>
+      <div class="row" style="margin-top:20px"><button id="delBtn" class="danger small"></button></div>`;
+    area.append(wrap);
+
+    $("f_id").value = a.id;
+    $("f_id").disabled = !a._isNew;
+    $("f_id").oninput = () => { a.id = $("f_id").value.trim(); renderList(); };
+    const m = $("f_model");
+    m.append(opt("", "Inherit default", !a.model));
+    const known = new Set(modelChoices);
+    if (a.model && !known.has(a.model)) m.append(opt(a.model, a.model + " (custom)", true));
+    for (const c of modelChoices) m.append(opt(c, c, c === a.model));
+    $("f_prompt").value = a.systemPromptOverride;
+    $("f_skills").value = joinLines(a.skills);
+    const p = $("f_profile");
+    for (const v of PROFILES) p.append(opt(v, v || "Default", v === a.toolsProfile));
+    $("f_allow").value = joinLines(a.toolsAllow);
+    $("f_deny").value = joinLines(a.toolsDeny);
+    $("otherNote").style.display = a.hasOtherSettings ? "block" : "none";
+    $("delBtn").textContent = a._removed ? "Undo delete" : "Delete this agent";
+    $("delBtn").onclick = () => {
+      if (a._isNew) { agents.splice(selected, 1); selected = null; }
+      else { readForm(); a._removed = !a._removed; }
+      renderList(); renderForm(); updateReplace();
+    };
+  }
+
+  // Copies the visible form fields into the working copy.
+  function readForm() {
+    if (typeof selected !== "number" || !agents[selected] || !$("f_prompt")) return;
+    const a = agents[selected];
+    a.id = $("f_id").value.trim();
+    a.model = $("f_model").value;
+    a.systemPromptOverride = $("f_prompt").value;
+    a.skills = lines($("f_skills").value);
+    a.toolsProfile = $("f_profile").value;
+    a.toolsAllow = lines($("f_allow").value);
+    a.toolsDeny = lines($("f_deny").value);
+  }
+
+  // The orchestrator's default agent is required; deleting it means a new one must be chosen first.
+  function updateReplace() {
+    const gone = agents.find((a) => a._removed && !a._isNew && a.id === orchestratorDefault);
+    const box = $("replaceBox");
+    if (!gone) { box.style.display = "none"; return; }
+    $("replaceTitle").textContent = '"' + gone.id + '"';
+    const sel = $("replaceSel");
+    const keep = sel.value;
+    sel.innerHTML = "";
+    sel.append(opt("", "— choose an agent —", true));
+    for (const a of agents) if (!a._removed && a.id && ID_RE.test(a.id)) sel.append(opt(a.id, a.id, a.id === keep));
+    box.style.display = "block";
+  }
+
+  function showMsg(id, text) { $(id).textContent = text; $(id).style.display = text ? "block" : "none"; }
+
+  $("addAgent").onclick = () => {
+    readForm();
+    agents.push({ id: "", _isNew: true, systemPromptOverride: "", model: "", skills: [], toolsProfile: "", toolsAllow: [], toolsDeny: [], hasOtherSettings: false });
+    selected = agents.length - 1;
+    renderList(); renderForm();
+  };
+
+  $("save").onclick = async () => {
+    readForm();
+    showMsg("err", ""); showMsg("okmsg", "");
+    const keep = agents.filter((a) => !a._removed);
+    for (const a of keep) {
+      if (!ID_RE.test(a.id)) { showMsg("err", 'Agent ID "' + a.id + '" is invalid. Use lowercase letters, digits and hyphens.'); return; }
+    }
+    const goneDefault = agents.some((a) => a._removed && !a._isNew && a.id === orchestratorDefault);
+    const replacement = $("replaceSel").value;
+    if (goneDefault && !replacement) { showMsg("err", "Choose a new default agent for the orchestrator before deleting the current one."); return; }
+    $("save").disabled = true;
+    const res = await window.agentsApi.save({
+      agents: keep.map((a) => ({ id: a.id, systemPromptOverride: a.systemPromptOverride, model: a.model, skills: a.skills, toolsProfile: a.toolsProfile, toolsAllow: a.toolsAllow, toolsDeny: a.toolsDeny })),
+      newOrchestratorDefault: goneDefault ? replacement : null,
+    });
+    $("save").disabled = false;
+    if (!res.ok) { showMsg("err", res.error || "Save failed"); return; }
+    let msg = "Saved. Restart the gateway for the changes to take effect.";
+    if (res.removedDescriptions && res.removedDescriptions.length) msg += " Removed orchestrator descriptions for: " + res.removedDescriptions.join(", ") + ".";
+    if (res.defaultAgentChanged) msg += " The orchestrator default agent is now \"" + replacement + "\".";
+    showMsg("okmsg", msg);
+    $("restartRow").style.display = "block"; $("restartMsg").textContent = "";
+    await reload();
+  };
+  $("restart").onclick = async () => {
+    $("restart").disabled = true; $("restartMsg").textContent = "";
+    const res = await window.agentsApi.restartGateway();
+    $("restart").disabled = false;
+    if (res.ok) { $("restartMsg").textContent = "Restarting… the main window will reload when the gateway is back."; return; }
+    $("restartMsg").textContent = res.cancelled ? "" : (res.error || "Restart failed");
+  };
+  $("close").onclick = () => window.agentsApi.close();
+
+  async function reload() {
+    const res = await window.agentsApi.load();
+    if (!res || res.error) { showMsg("loadErr", (res && res.error) || "Could not load settings"); $("loadErr").style.display = "block"; return; }
+    const s = res.state;
+    agents = s.agents.filter((a) => !a.internal);
+    internals = s.agents.filter((a) => a.internal);
+    originalIds = new Set(agents.map((a) => a.id));
+    modelChoices = s.modelChoices;
+    orchestratorDefault = s.orchestratorDefaultAgentId;
+    selected = agents.length ? 0 : null;
+    $("bodyArea").style.display = "flex"; $("footer").style.display = "block";
+    renderList(); renderForm(); updateReplace();
+    // The orchestrator needs a default agent that exists; flag it here so deleting or renaming is deliberate.
+    $("status").textContent = orchestratorDefault && !agents.some((a) => a.id === orchestratorDefault)
+      ? 'Orchestrator default agent "' + orchestratorDefault + '" does not exist in the list.' : "";
+  }
+  reload();
+</script>
+</body>
+</html>

@@ -38,6 +38,7 @@
     "!docs/.i18n/zh-CN.tm.jsonl",
     "qa/scenarios/",
     "skills/",
+    "scripts/geniex-install.mjs",
     "scripts/npm-runner.mjs",
     "scripts/postinstall-bundled-plugins.mjs",
     "scripts/windows-cmd-helpers.mjs"
