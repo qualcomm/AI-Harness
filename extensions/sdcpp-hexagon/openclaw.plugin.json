@@ -1,0 +1,139 @@
+{
+  "id": "sdcpp-hexagon",
+  "name": "sd.cpp Hexagon Image Provider",
+  "description": "Local text-to-image on the Qualcomm Hexagon NPU via stable-diffusion.cpp (Qwen Image 2.1 Turbo)",
+  "providers": [
+    "sdcpp-hexagon"
+  ],
+  "contracts": {
+    "imageGenerationProviders": [
+      "sdcpp-hexagon"
+    ]
+  },
+  "uiHints": {
+    "sdCliPath": {
+      "label": "sd-cli.exe Path",
+      "help": "Defaults to %USERPROFILE%\\qwen21_npu\\stable-diffusion.cpp-hexagon\\pkg-hexagon\\bin\\sd-cli.exe. Windows ARM64 only."
+    },
+    "htpPackageDir": {
+      "label": "Signed HTP Library Directory",
+      "help": "Directory holding the signed libggml-htp-vNN.so files and libggml-htp.cat. Defaults to %USERPROFILE%\\qwen21_npu\\htp-package."
+    },
+    "modelDir": {
+      "label": "Model Directory",
+      "help": "Directory holding the Qwen Image 2.1 Turbo, Qwen3-VL text encoder and VAE files. Defaults to %USERPROFILE%\\qwen21_npu\\models."
+    },
+    "seed": {
+      "label": "Fixed Seed",
+      "help": "Leave unset for a random seed per image; set a number for reproducible output."
+    },
+    "loraDir": {
+      "label": "LoRA Directory",
+      "help": "Defaults to the loras folder under the model directory."
+    },
+    "loraSplitScript": {
+      "label": "lora_split_gate_up.py Path",
+      "help": "Converts ComfyUI-layout LoRAs (fused img_mlp.gate_up) for this DiT. Needed for most .safetensors LoRAs; without it they may load but silently not apply."
+    },
+    "pythonPath": {
+      "label": "Python Executable",
+      "help": "Used to run the LoRA conversion script. Defaults to the py -3 launcher."
+    },
+    "timeoutMs": {
+      "label": "Generation Timeout (ms)",
+      "help": "A 1024x1024 image takes about 85 s on the NPU; the default is 15 minutes."
+    },
+    "styles": {
+      "label": "Edit Styles",
+      "help": "Named styles that convert a reference image, selected by passing the style name as the model (e.g. sdcpp-hexagon/anime). Each style lists LoRAs to apply. Text-to-image never uses a style."
+    },
+    "editMaxSide": {
+      "label": "Edit Max Side (px)",
+      "help": "Edits without an explicit size are scaled so the longest side is at most this value. Default 768; larger is much slower."
+    }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "sdCliPath": {
+        "type": "string"
+      },
+      "htpPackageDir": {
+        "type": "string"
+      },
+      "modelDir": {
+        "type": "string"
+      },
+      "backend": {
+        "type": "string"
+      },
+      "threads": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "seed": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "minimum": 1000
+      },
+      "loraDir": {
+        "type": "string"
+      },
+      "loraApplyMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "at_runtime",
+          "immediately"
+        ]
+      },
+      "loraSplitScript": {
+        "type": "string"
+      },
+      "pythonPath": {
+        "type": "string"
+      },
+      "styles": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "loras"
+          ],
+          "properties": {
+            "loras": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "weight": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "promptPrefix": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "editMaxSide": {
+        "type": "integer",
+        "minimum": 64
+      }
+    }
+  }
+}

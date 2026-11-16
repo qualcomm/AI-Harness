@@ -46,6 +46,7 @@ The agent calls `image_generate` automatically. No tool allow-listing needed —
 | MiniMax  | `image-01`                       | Yes (subject reference)            | `MINIMAX_API_KEY` or MiniMax OAuth (`minimax-portal`) |
 | ComfyUI  | `workflow`                       | Yes (1 image, workflow-configured) | `COMFY_API_KEY` or `COMFY_CLOUD_API_KEY` for cloud    |
 | Vydra    | `grok-imagine`                   | No                                 | `VYDRA_API_KEY`                                       |
+| sd.cpp Hexagon | `qwen-image-2.1-turbo`     | Yes (1 image, optional LoRA styles) | None (local Windows ARM64 NPU, requires a prepared `sd-cli` build and models) |
 
 Use `action: "list"` to inspect available providers and models at runtime:
 
