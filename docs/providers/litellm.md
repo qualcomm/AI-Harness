@@ -42,9 +42,13 @@ read_when:
     <Steps>
       <Step title="Start LiteLLM Proxy">
         ```bash
-        pip install 'litellm[proxy]'
+        # Pin an exact, verified version (replace <version>) to avoid pulling a compromised release
+        pip install 'litellm[proxy]==<version>'
         litellm --model claude-opus-4-6
         ```
+        <Warning>
+        Some LiteLLM releases have been flagged as malicious. Always pin an exact version you have verified against the official LiteLLM release notes and security advisories before installing.
+        </Warning>
       </Step>
       <Step title="Point OpenClaw to LiteLLM">
         ```bash
