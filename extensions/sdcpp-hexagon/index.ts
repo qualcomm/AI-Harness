@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Qualcomm Innovation Center, Inc.
 // SPDX-License-Identifier: MIT
-import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { definePluginEntry, type AnyAgentTool } from "openclaw/plugin-sdk/plugin-entry";
 import { buildSdcppImageGenerationProvider } from "./image-generation-provider.js";
+import { createComposeTool, createLocalEditTool, createReplaceBackgroundTool } from "./src/edit-tools.js";
 import {
   SDCPP_PROVIDER_ID,
   findMissingPaths,
@@ -32,5 +33,8 @@ export default definePluginEntry({
     // Editing `styles` needs a gateway restart, like any other `plugins.*` change.
     const styleNames = Object.keys(resolveSdcppConfig(api.runtime.config.loadConfig()).styles);
     api.registerImageGenerationProvider(buildSdcppImageGenerationProvider(styleNames));
+    api.registerTool(createReplaceBackgroundTool(api) as AnyAgentTool);
+    api.registerTool(createLocalEditTool(api) as AnyAgentTool);
+    api.registerTool(createComposeTool(api) as AnyAgentTool);
   },
 });

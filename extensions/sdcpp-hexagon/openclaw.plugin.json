@@ -8,6 +8,11 @@
   "contracts": {
     "imageGenerationProviders": [
       "sdcpp-hexagon"
+    ],
+    "tools": [
+      "image_replace_background",
+      "image_local_edit",
+      "image_compose"
     ]
   },
   "uiHints": {

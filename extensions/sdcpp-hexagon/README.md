@@ -99,3 +99,22 @@ Notes:
 - `failed to open session ... 0x80000406`: the HTP libraries are not accepted. Re-sign
   `libggml-htp.cat` and check test-signing is enabled.
 - `setup incomplete, missing: ...`: one of the paths above does not exist.
+
+## Agent tools for image editing
+
+Besides the `image_generate` provider, the plugin registers three tools that wrap edit mode with fixed prompt
+templates, so the agent does not have to phrase the edit instruction itself:
+
+| Tool | Parameters | Use for |
+| --- | --- | --- |
+| `image_replace_background` | `image`, `background`, optional `size` | "Change the background to a sunset beach" |
+| `image_local_edit` | `image`, `region`, `instruction`, optional `size` | "Change the sign text to SD.CPP", "make the jacket blue" |
+
+Users trigger them in plain language with an attached image; the agent picks the tool from its description.
+For a local edit, drawing a red circle on the image first and passing `region: "the red circle"` is the most
+reliable way to point at an area. Each call takes minutes and is queued behind other NPU jobs.
+
+`image_compose` takes `images` (2-3 paths, referred to as "image 1", "image 2", ... in the instruction),
+`instruction` and optional `size`, e.g. "put the cat from image 1 on the sofa in image 2". The output size
+follows the first image. Every extra reference image adds tokens, so expect it to be slower than a single-image
+edit; verify on the device with `07_run_npu_test.ps1 -RefImage a.png,b.png` first.
