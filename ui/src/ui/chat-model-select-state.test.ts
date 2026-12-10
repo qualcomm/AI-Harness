@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   resolveChatModelOverrideValue,
   resolveChatModelSelectState,
+  settleChatModelOverride,
 } from "./chat-model-select-state.ts";
 import {
   createModelCatalog,
@@ -176,5 +177,66 @@ describe("chat-model-select-state", () => {
       value: "anthropic/claude-3-7-sonnet-thinking",
       label: "Claude Sonnet · claude-3-7-sonnet-thinking · anthropic",
     });
+  });
+});
+
+describe("settleChatModelOverride", () => {
+  const catalog = createModelCatalog(...DEFAULT_CHAT_MODEL_CATALOG);
+
+  it("drops the cached override once the session row shows the same model", () => {
+    const state = {
+      sessionKey: "main",
+      chatModelOverrides: { main: { kind: "qualified" as const, value: "openai/gpt-5-mini" } },
+      chatModelCatalog: catalog,
+      sessionsResult: createSessionsListResult({ model: "gpt-5-mini", modelProvider: "openai" }),
+    };
+
+    expect(settleChatModelOverride(state, "main")).toEqual({});
+  });
+
+  it("keeps the cache while the session row does not reflect it yet", () => {
+    const overrides = { main: { kind: "qualified" as const, value: "openai/gpt-5-mini" } };
+    const state = {
+      sessionKey: "main",
+      chatModelOverrides: overrides,
+      chatModelCatalog: catalog,
+      sessionsResult: createSessionsListResult({ model: "gpt-5", modelProvider: "openai" }),
+    };
+
+    expect(settleChatModelOverride(state, "main")).toBe(overrides);
+  });
+
+  it("keeps the cache when the session is not listed", () => {
+    const overrides = { main: { kind: "qualified" as const, value: "openai/gpt-5-mini" } };
+    const state = {
+      sessionKey: "main",
+      chatModelOverrides: overrides,
+      chatModelCatalog: catalog,
+      sessionsResult: createSessionsListResult({ omitSessionFromList: true }),
+    };
+
+    expect(settleChatModelOverride(state, "main")).toBe(overrides);
+  });
+
+  it("follows the server once settled, so a replaced session without an override shows the default", () => {
+    // The picker cached gpt-5-mini and the server applied it...
+    const settled = settleChatModelOverride(
+      {
+        sessionKey: "main",
+        chatModelOverrides: { main: { kind: "qualified" as const, value: "openai/gpt-5-mini" } },
+        chatModelCatalog: catalog,
+        sessionsResult: createSessionsListResult({ model: "gpt-5-mini", modelProvider: "openai" }),
+      },
+      "main",
+    );
+    // ...then the session was replaced and the server dropped the override.
+    const afterReplace = {
+      sessionKey: "main",
+      chatModelOverrides: settled,
+      chatModelCatalog: catalog,
+      sessionsResult: createSessionsListResult({ model: null }),
+    };
+
+    expect(resolveChatModelOverrideValue(afterReplace)).toBe("");
   });
 });

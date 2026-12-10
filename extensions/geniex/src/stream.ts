@@ -33,6 +33,21 @@ import {
 } from "./config.js";
 import { GENIEX_PROVIDER_ID } from "./defaults.js";
 
+/** Whether any chat message in the OpenAI-format payload carries an `image_url` part. */
+function payloadHasImage(payload: Record<string, unknown>): boolean {
+  const messages = payload.messages;
+  if (!Array.isArray(messages)) {
+    return false;
+  }
+  return messages.some((message) => {
+    const content = (message as { content?: unknown } | null)?.content;
+    return (
+      Array.isArray(content) &&
+      content.some((part) => (part as { type?: unknown } | null)?.type === "image_url")
+    );
+  });
+}
+
 /**
  * Applies resolved settings onto an outbound request payload.
  *
@@ -52,8 +67,12 @@ export function applyGenieXModelSettingsToPayload(params: {
   if (!settings) {
     return;
   }
-  if (settings.compute) {
-    payload.compute = settings.compute;
+  // A request that carries an image may need a different compute unit (and
+  // cannot use the text-only speculative decoding) than a plain text request.
+  const useImageCompute = Boolean(settings.imageCompute) && payloadHasImage(payload);
+  const compute = useImageCompute ? settings.imageCompute : settings.compute;
+  if (compute) {
+    payload.compute = compute;
   }
   if (settings.contextSize !== undefined) {
     payload.nctx = settings.contextSize;
@@ -63,7 +82,7 @@ export function applyGenieXModelSettingsToPayload(params: {
   }
   // The spec_* fields are part of GenieX's model cache key, so they must be sent
   // identically on every request or each one reloads the model.
-  if (settings.specDraftModel) {
+  if (settings.specDraftModel && !useImageCompute) {
     payload.spec_type = "draft-mtp";
     payload.spec_draft_model = settings.specDraftModel;
     if (settings.specDraftTokens !== undefined) {

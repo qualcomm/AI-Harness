@@ -11,6 +11,7 @@ import {
 import { resolveOpenClawAgentDir } from "./agent-paths.js";
 import type { ModelCatalogEntry, ModelInputType } from "./model-catalog.types.js";
 import { ensureOpenClawModelsJson } from "./models-config.js";
+import { invalidateImplicitProvidersMemo } from "./models-config.providers.implicit.js";
 import { MODELS_JSON_STATE } from "./models-config-state.js";
 import { normalizeProviderId } from "./provider-id.js";
 
@@ -64,6 +65,7 @@ function loadModelSuppression() {
 export function invalidateModelCatalog() {
   modelCatalogPromise = null;
   MODELS_JSON_STATE.readyCache.clear();
+  invalidateImplicitProvidersMemo();
 }
 
 export function resetModelCatalogCacheForTest() {

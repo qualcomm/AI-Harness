@@ -24,6 +24,12 @@ import { GENIEX_PROVIDER_ID } from "./defaults.js";
 export type GenieXModelSettings = {
   /** Compute unit to request for this model. */
   compute?: GenieXComputeUnit;
+  /**
+   * Compute unit used instead of `compute` when the request carries an image.
+   * For models whose vision path only works on some units (e.g. CPU-only).
+   * Such requests also drop the text-only `spec_*` fields.
+   */
+  imageCompute?: GenieXComputeUnit;
   /** llama_cpp context size override (`nctx` in the request body). */
   contextSize?: number;
   /** llama_cpp GPU-layer override (`ngl`; 0 = pure CPU, -1 = all layers). */
@@ -83,6 +89,10 @@ export function normalizeGenieXModelSettings(value: unknown): GenieXModelSetting
   const compute = normalizeGenieXComputeUnit(record.compute);
   if (compute) {
     settings.compute = compute;
+  }
+  const imageCompute = normalizeGenieXComputeUnit(record.imageCompute);
+  if (imageCompute) {
+    settings.imageCompute = imageCompute;
   }
   const contextSize = normalizePositiveInteger(record.contextSize);
   if (contextSize !== undefined) {

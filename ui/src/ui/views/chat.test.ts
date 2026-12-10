@@ -1116,6 +1116,42 @@ describe("chat view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("re-sends the model after the server replaced the session and dropped the override", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+      } satisfies Partial<Response>),
+    );
+    const { state, request } = createChatHeaderState();
+    const container = document.createElement("div");
+    const pick = async (value: string) => {
+      render(renderChatSessionSelect(state), container);
+      const select = container.querySelector<HTMLSelectElement>(
+        'select[data-chat-model-select="true"]',
+      );
+      select!.value = value;
+      select!.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushTasks();
+    };
+
+    await pick("openai/gpt-5-mini");
+
+    // The server replaces the session under the same key and the override is gone.
+    state.sessionsResult = createSessionsListResult({ model: null });
+    render(renderChatSessionSelect(state), container);
+    const rerendered = container.querySelector<HTMLSelectElement>(
+      'select[data-chat-model-select="true"]',
+    );
+    expect(rerendered?.value).toBe("");
+
+    await pick("openai/gpt-5-mini");
+
+    const patchCalls = request.mock.calls.filter(([method]) => method === "sessions.patch");
+    expect(patchCalls).toHaveLength(2);
+    vi.unstubAllGlobals();
+  });
+
   it("disables the chat header model picker while a run is active", () => {
     const { state } = createChatHeaderState();
     state.chatRunId = "run-123";

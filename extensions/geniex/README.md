@@ -82,6 +82,7 @@ shape with no vendor extension slot). Keys use GenieX's own `name[:precision]` f
 | Field | Description |
 | --- | --- |
 | `compute` | `cpu` / `gpu` / `npu` / `hybrid`. Ignored by `qairt` models. `hybrid` has no dedicated branch in GenieX's device resolution, so it behaves as "unspecified — let llama.cpp decide" rather than a distinct mode. |
+| `imageCompute` | Compute unit used instead of `compute` when the request contains an image (e.g. `cpu` for a model whose vision path only works on CPU). Such requests also omit the text-only `spec_*` fields. Switching between the two reloads the model. Ignored by `qairt` models. |
 | `contextSize` | llama_cpp's `nctx`. Ignored by `qairt` models. |
 | `gpuLayers` | llama_cpp's `ngl`: `0` = pure CPU, `-1` = all layers. Ignored by `qairt` models. |
 | `specDraftModel` | Draft model (`org/repo[:precision]`) for MTP speculative decoding; setting it sends `spec_type: "draft-mtp"`. `llama_cpp` and text-only. The draft must already be pulled (`geniex pull`) — `geniex serve` never downloads it and errors mid-request if it is missing. |

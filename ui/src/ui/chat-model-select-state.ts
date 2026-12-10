@@ -49,6 +49,43 @@ export function resolveChatModelOverrideValue(state: ChatModelSelectStateInput):
   return resolvePreferredServerChatModelValue(activeRow?.model, activeRow?.modelProvider, catalog);
 }
 
+/**
+ * Drops the cached override for `sessionKey` once `sessionsResult` shows the server has
+ * applied it, so later renders follow the server instead of the cache.
+ *
+ * The cache is keyed by session key, not session id. Left in place, it outlives the
+ * session it was written for: when the server replaces the session (reset, `/new`, ...)
+ * and drops the model override, the picker would keep showing the old choice, and picking
+ * that same model again would be a no-op that never reaches the server.
+ *
+ * The entry is kept when the session row is missing or does not yet reflect the cached
+ * value (e.g. the refresh failed or the session is not listed yet), since the cache is
+ * then the best information available.
+ */
+export function settleChatModelOverride(
+  state: ChatModelSelectStateInput,
+  sessionKey: string,
+): ChatModelSelectStateInput["chatModelOverrides"] {
+  const overrides = state.chatModelOverrides;
+  const cached = overrides[sessionKey];
+  if (cached === undefined) {
+    return overrides;
+  }
+  const row = state.sessionsResult?.sessions?.find((entry) => entry.key === sessionKey);
+  if (!row) {
+    return overrides;
+  }
+  const catalog = state.chatModelCatalog ?? [];
+  const cachedValue = cached ? normalizeChatModelOverrideValue(cached, catalog) : "";
+  const serverValue = resolvePreferredServerChatModelValue(row.model, row.modelProvider, catalog);
+  if (cachedValue !== serverValue) {
+    return overrides;
+  }
+  const rest = { ...overrides };
+  delete rest[sessionKey];
+  return rest;
+}
+
 function resolveDefaultModelValue(state: ChatModelSelectStateInput): string {
   return resolvePreferredServerChatModelValue(
     state.sessionsResult?.defaults?.model,

@@ -51,7 +51,12 @@ export default definePluginEntry({
       return isGenieXCliAvailable() ? "geniex CLI detected on PATH" : null;
     });
 
-    const supervisor = new GenieXServeSupervisor(pluginConfig.serve ?? {}, api.logger);
+    // The gateway builds its model catalog at startup, usually before `geniex serve` is
+    // up, and the GenieX-less result is memoized. Refresh it once our server is ready so
+    // the first request already sees the GenieX models.
+    const supervisor = new GenieXServeSupervisor(pluginConfig.serve ?? {}, api.logger, () =>
+      invalidateModelCatalog(),
+    );
     // A finished download adds a model to `geniex serve`. Allowlist it first (the
     // chat picker filters through `agents.defaults.models`), then drop the cached
     // model catalog so the next `models.list` re-runs provider discovery.

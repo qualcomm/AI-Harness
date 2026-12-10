@@ -36,7 +36,11 @@ vi.mock("../plugins/provider-discovery.js", async (importOriginal) => {
   };
 });
 
-const { resetImplicitProvidersMemoForTest, resolveImplicitProviders } = await import(
+const {
+  invalidateImplicitProvidersMemo,
+  resetImplicitProvidersMemoForTest,
+  resolveImplicitProviders,
+} = await import(
   "./models-config.providers.implicit.js"
 );
 
@@ -238,6 +242,14 @@ describe("catalog probe memo", () => {
       await import("./models-config.providers.implicit.js")
     ).__testing;
     expect(CATALOG_MEMO_TTL_MS).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+
+  test("invalidateImplicitProvidersMemo makes the next call probe again", async () => {
+    const agentDir = freshAgentDir();
+    await resolveImplicitProviders({ agentDir, env: BASE_ENV });
+    invalidateImplicitProvidersMemo();
+    await resolveImplicitProviders({ agentDir, env: BASE_ENV });
+    expect(runProviderCatalog).toHaveBeenCalledTimes(2);
   });
 
   test("the reset hook clears the memo", async () => {

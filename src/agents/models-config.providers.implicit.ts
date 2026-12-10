@@ -497,10 +497,38 @@ const CATALOG_MEMO_MAX_ENTRIES = 16;
  * seconds, so stamping on settle would be indistinguishable in practice, and stamping at
  * insert keeps the entry immutable once created.
  */
-const catalogMemo = new Map<
+type CatalogMemoMap = Map<
   string,
   { expiresAt: number; providers: Promise<NonNullable<OpenClawConfig["models"]>["providers"]> }
->();
+>;
+
+/**
+ * Held on `globalThis` (like `MODELS_JSON_STATE`) rather than as a plain module-level
+ * `Map`: the plugin loader and core can each end up with their own instance of this
+ * module, and `invalidateModelCatalog()` is called from a plugin while the lookups run in
+ * core. A per-instance Map would make that invalidation silently clear the wrong copy.
+ */
+const CATALOG_MEMO_KEY = Symbol.for("openclaw.implicitProvidersCatalogMemo");
+
+const catalogMemo: CatalogMemoMap = (() => {
+  const globalState = globalThis as typeof globalThis & {
+    [CATALOG_MEMO_KEY]?: CatalogMemoMap;
+  };
+  globalState[CATALOG_MEMO_KEY] ??= new Map();
+  return globalState[CATALOG_MEMO_KEY];
+})();
+
+/**
+ * Drops every memoized provider catalog so the next lookup probes all providers again.
+ *
+ * A provider that was unreachable during a probe pass (e.g. a local server that starts
+ * after the gateway) is simply absent from that pass's result, and the memo would keep
+ * serving the result without it until the TTL expires.
+ */
+export function invalidateImplicitProvidersMemo(): void {
+  log.debug(`[startup-diag] catalog memo invalidated (dropped ${catalogMemo.size} entries)`);
+  catalogMemo.clear();
+}
 
 /** Test hook: the memo is process-wide, so suites varying config or auth must clear it. */
 export function resetImplicitProvidersMemoForTest(): void {

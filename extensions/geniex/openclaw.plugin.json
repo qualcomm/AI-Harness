@@ -41,6 +41,11 @@
               "enum": ["cpu", "gpu", "npu", "hybrid"],
               "description": "Compute unit to request. qairt models ignore this and always run on the NPU; only llama_cpp (GGUF) models offer a choice."
             },
+            "imageCompute": {
+              "type": "string",
+              "enum": ["cpu", "gpu", "npu", "hybrid"],
+              "description": "Compute unit used instead of 'compute' when the request contains an image (e.g. cpu for a model whose vision path only works on CPU). Such requests also omit the text-only spec_* fields."
+            },
             "contextSize": {
               "type": "number",
               "description": "llama_cpp context size (nctx). Ignored by qairt models."

@@ -32,8 +32,26 @@ export async function probeGenieXServer(params: {
   baseUrl: string;
   apiKey?: string;
   timeoutMs?: number;
+  /**
+   * Probe once more when the first attempt times out. A refused connection (server
+   * not running) is never retried. See `discoverGenieXProvider` for why discovery
+   * needs this.
+   */
+  retryOnTimeout?: boolean;
 }): Promise<boolean> {
   const base = resolveGenieXInferenceBase(params.baseUrl);
+  const first = await probeOnce(base, params);
+  if (first !== "timeout" || !params.retryOnTimeout) {
+    return first === "ok";
+  }
+  log.debug(`GenieX probe at ${base}/ timed out; retrying once`);
+  return (await probeOnce(base, params)) === "ok";
+}
+
+async function probeOnce(
+  base: string,
+  params: { apiKey?: string; timeoutMs?: number },
+): Promise<"ok" | "unreachable" | "timeout"> {
   try {
     const response = await fetch(`${base}/`, {
       headers: buildHeaders(params.apiKey),
@@ -44,10 +62,11 @@ export async function probeGenieXServer(params: {
       // running", which makes an empty model list very hard to diagnose.
       log.debug(`GenieX probe at ${base}/ returned HTTP ${response.status}`);
     }
-    return response.ok;
+    return response.ok ? "ok" : "unreachable";
   } catch (error) {
     log.debug(`GenieX probe at ${base}/ failed: ${String(error)}`);
-    return false;
+    // `AbortSignal.timeout` rejects with a DOMException named "TimeoutError".
+    return (error as { name?: unknown } | null)?.name === "TimeoutError" ? "timeout" : "unreachable";
   }
 }
 

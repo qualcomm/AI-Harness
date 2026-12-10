@@ -17,7 +17,7 @@ import type { MsgContext } from "../../auto-reply/templating.js";
 import { extractCanvasFromText } from "../../chat/canvas-render.js";
 import { resolveSessionFilePath } from "../../config/sessions.js";
 import { jsonUtf8Bytes } from "../../infra/json-utf8-bytes.js";
-import { isAudioFileName } from "../../media/mime.js";
+import { isAudioFileName, isImageFileName } from "../../media/mime.js";
 import type { PromptImageOrderEntry } from "../../media/prompt-image-order.js";
 import { type SavedMedia, saveMediaBuffer } from "../../media/store.js";
 import { createChannelReplyPipeline } from "../../plugin-sdk/channel-reply-pipeline.js";
@@ -139,6 +139,24 @@ function buildWebchatAudioOnlyAssistantMessage(
     transcriptText: "Audio reply",
     content: [{ type: "text", text: "Audio reply" }, ...audioBlocks],
   };
+}
+
+/**
+ * Agent-run replies carry tool media (e.g. video-chapters key frames) in the reply payload only;
+ * the Control UI renders images from `MEDIA:` lines in the assistant transcript, so surface the
+ * absolute local image paths as such lines. Paths were already vetted by the reply media normalizer.
+ */
+function buildWebchatImageMediaLines(payload: ReplyPayload, seen: Set<string>): string[] {
+  const lines: string[] = [];
+  for (const raw of resolveSendableOutboundReplyParts(payload).mediaUrls) {
+    const url = raw.trim();
+    if (!url || !path.isAbsolute(url) || !isImageFileName(url) || seen.has(url)) {
+      continue;
+    }
+    seen.add(url);
+    lines.push(`MEDIA:${url}`);
+  }
+  return lines;
 }
 
 export const DEFAULT_CHAT_HISTORY_TEXT_MAX_CHARS = 12_000;
@@ -2247,6 +2265,8 @@ export const chatHandlers: GatewayRequestHandlers = {
       });
       const deliveredReplies: Array<{ payload: ReplyPayload; kind: "block" | "final" }> = [];
       let appendedWebchatAgentAudio = false;
+      let webchatAgentImageSeq = 0;
+      const webchatAgentImagePaths = new Set<string>();
       let userTranscriptUpdatePromise: Promise<void> | null = null;
       const emitUserTranscriptUpdate = async () => {
         if (userTranscriptUpdatePromise) {
@@ -2336,6 +2356,31 @@ export const chatHandlers: GatewayRequestHandlers = {
           `webchat transcript append failed for audio reply: ${appended.error ?? "unknown error"}`,
         );
       };
+      const appendWebchatAgentImageTranscriptIfNeeded = (payload: ReplyPayload) => {
+        if (!agentRunStarted || !isMediaBearingPayload(payload)) {
+          return;
+        }
+        const lines = buildWebchatImageMediaLines(payload, webchatAgentImagePaths);
+        if (lines.length === 0) {
+          return;
+        }
+        const { storePath: latestStorePath, entry: latestEntry } = loadSessionEntry(sessionKey);
+        const sessionId = latestEntry?.sessionId ?? entry?.sessionId ?? clientRunId;
+        const appended = appendAssistantTranscriptMessage({
+          message: lines.join("\n"),
+          sessionId,
+          storePath: latestStorePath,
+          sessionFile: latestEntry?.sessionFile,
+          agentId,
+          createIfMissing: true,
+          idempotencyKey: `${clientRunId}:assistant-image:${webchatAgentImageSeq++}`,
+        });
+        if (!appended.ok) {
+          context.logGateway.warn(
+            `webchat transcript append failed for image reply: ${appended.error ?? "unknown error"}`,
+          );
+        }
+      };
       const dispatcher = createReplyDispatcher({
         ...replyPipeline,
         onError: (err) => {
@@ -2347,6 +2392,7 @@ export const chatHandlers: GatewayRequestHandlers = {
             case "final":
               deliveredReplies.push({ payload, kind: info.kind });
               appendWebchatAgentAudioTranscriptIfNeeded(payload);
+              appendWebchatAgentImageTranscriptIfNeeded(payload);
               break;
             case "tool":
               // Tool results that carry audio (e.g. the TTS tool) must be promoted

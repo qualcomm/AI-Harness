@@ -102,6 +102,12 @@ export class GenieXServeSupervisor {
   constructor(
     private readonly options: GenieXServeOptions,
     private readonly logger: PluginLogger,
+    /**
+     * Called each time a server we spawned becomes ready (first start, UI restart, and
+     * crash recovery). The gateway's startup model-catalog probe usually runs before
+     * `geniex serve` is up, so the owner uses this to refresh it.
+     */
+    private readonly onReady?: () => void,
   ) {
     this.host = options.host?.trim() || GENIEX_DEFAULT_HOST;
     this.mode = options.mode ?? "auto";
@@ -200,6 +206,13 @@ export class GenieXServeSupervisor {
     this.restarts = 0;
     this.state = { status: "running", ...(child.pid !== undefined ? { pid: child.pid } : {}) };
     this.logger.info(`GenieX server ready on ${this.host}.`);
+    try {
+      this.logger.info("GenieX server ready; running the ready callback.");
+      this.onReady?.();
+    } catch (error) {
+      // A failed refresh must not turn a healthy server into a failed start.
+      this.logger.warn(`GenieX ready callback failed: ${String(error)}`);
+    }
     return this.state;
   }
 

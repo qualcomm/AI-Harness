@@ -157,3 +157,5 @@ openspec/
 openclaw.json
 
 gateway.log
+
+target-machine/

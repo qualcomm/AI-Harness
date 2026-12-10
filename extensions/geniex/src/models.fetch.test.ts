@@ -82,6 +82,51 @@ describe("probeGenieXServer", () => {
     );
     await expect(probeGenieXServer({ baseUrl: BASE_URL })).resolves.toBe(false);
   });
+
+  describe("retryOnTimeout", () => {
+    function timeoutError(): Error {
+      const error = new Error("The operation was aborted due to timeout");
+      error.name = "TimeoutError";
+      return error;
+    }
+
+    it("retries once after a timeout and accepts the second answer", async () => {
+      const fetchMock = vi
+        .fn()
+        .mockRejectedValueOnce(timeoutError())
+        .mockResolvedValueOnce(jsonResponse("GenieX-CLI is running"));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(
+        probeGenieXServer({ baseUrl: BASE_URL, retryOnTimeout: true }),
+      ).resolves.toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("gives up after the second timeout", async () => {
+      const fetchMock = vi.fn().mockRejectedValue(timeoutError());
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(
+        probeGenieXServer({ baseUrl: BASE_URL, retryOnTimeout: true }),
+      ).resolves.toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not retry a refused connection", async () => {
+      const fetchMock = vi.fn().mockRejectedValue(new Error("ECONNREFUSED"));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(
+        probeGenieXServer({ baseUrl: BASE_URL, retryOnTimeout: true }),
+      ).resolves.toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not retry when the option is off", async () => {
+      const fetchMock = vi.fn().mockRejectedValue(timeoutError());
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(probeGenieXServer({ baseUrl: BASE_URL })).resolves.toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe("discoverGenieXModels", () => {

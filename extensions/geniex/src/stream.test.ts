@@ -57,6 +57,51 @@ describe("applyGenieXModelSettingsToPayload", () => {
     applyGenieXModelSettingsToPayload({ payload, settings: { gpuLayers: 0 } });
     expect(payload).toEqual({ reasoning_format: "deepseek", ngl: 0 });
   });
+
+  describe("imageCompute", () => {
+    const settings = {
+      compute: "npu" as const,
+      imageCompute: "cpu" as const,
+      specDraftModel: "org/draft:Q4_0",
+      specDraftTokens: 3,
+    };
+    const imageMessages = [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "describe" },
+          { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+        ],
+      },
+    ];
+
+    it("uses imageCompute and drops spec_* fields when the request has an image", () => {
+      const payload: Record<string, unknown> = { messages: imageMessages };
+      applyGenieXModelSettingsToPayload({ payload, settings });
+      expect(payload.compute).toBe("cpu");
+      expect(payload).not.toHaveProperty("spec_type");
+      expect(payload).not.toHaveProperty("spec_draft_model");
+    });
+
+    it("keeps compute and spec_* fields for text-only requests", () => {
+      const payload: Record<string, unknown> = {
+        messages: [{ role: "user", content: "hello" }],
+      };
+      applyGenieXModelSettingsToPayload({ payload, settings });
+      expect(payload.compute).toBe("npu");
+      expect(payload.spec_type).toBe("draft-mtp");
+    });
+
+    it("ignores imageCompute when it is not configured", () => {
+      const payload: Record<string, unknown> = { messages: imageMessages };
+      applyGenieXModelSettingsToPayload({
+        payload,
+        settings: { compute: "npu", specDraftModel: "org/draft:Q4_0" },
+      });
+      expect(payload.compute).toBe("npu");
+      expect(payload.spec_type).toBe("draft-mtp");
+    });
+  });
 });
 
 type CapturedCall = {

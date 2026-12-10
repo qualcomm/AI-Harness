@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Qualcomm Innovation Center, Inc.
 // SPDX-License-Identifier: MIT
 import { html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
 import { t } from "../i18n/index.ts";
 import { refreshChat, refreshChatAvatar } from "./app-chat.ts";
@@ -10,6 +11,7 @@ import { createChatModelOverride } from "./chat-model-ref.ts";
 import {
   resolveChatModelOverrideValue,
   resolveChatModelSelectState,
+  settleChatModelOverride,
 } from "./chat-model-select-state.ts";
 import { refreshSlashCommands } from "./chat/slash-commands.ts";
 import { refreshVisibleToolsEffectiveForCurrentSession } from "./controllers/agents.ts";
@@ -598,6 +600,15 @@ function renderChatModelSelect(state: AppViewState) {
         aria-label="Chat model"
         title=${selectedLabel}
         ?disabled=${disabled}
+        .value=${
+          // Once the user has picked an option, toggling the options' selected
+          // attribute no longer moves the selection, so the picker would keep
+          // showing a stale model after the server state changes, and picking that
+          // same model again would fire no change event. live() compares against
+          // the DOM's actual value. The ?selected bindings below still cover the
+          // first render, before the options exist.
+          live(currentOverride)
+        }
         @change=${async (e: Event) => {
           const next = (e.target as HTMLSelectElement).value.trim();
           await switchChatModel(state, next);
@@ -759,6 +770,9 @@ async function switchChatModel(state: AppViewState, nextModel: string) {
     });
     void refreshVisibleToolsEffectiveForCurrentSession(state);
     await refreshSessionOptions(state);
+    // The cache only bridges the RPC round-trip; once the refreshed session row shows the
+    // new model, hand control back to the server state.
+    state.chatModelOverrides = settleChatModelOverride(state, targetSessionKey);
   } catch (err) {
     // Roll back so the picker reflects the actual server model.
     state.chatModelOverrides = { ...state.chatModelOverrides, [targetSessionKey]: prevOverride };

@@ -30,6 +30,18 @@ import {
 import { discoverGenieXModels, probeGenieXServer } from "./models.fetch.js";
 import { resolveGenieXInferenceBase } from "./models.js";
 
+/**
+ * Per-request timeout for discovery, longer than the 5s default of the other GenieX calls.
+ *
+ * Discovery runs inside the gateway's provider-catalog pass, which probes every provider
+ * concurrently and can leave the process too busy to even send a request to a healthy
+ * local server within 5s (seen: `/v1/` never reached `geniex serve` and timed out). A
+ * timed-out probe makes the provider look absent, and that result is memoized per agent
+ * for 15 minutes. A refused connection still fails immediately, so a server that is
+ * simply not running is not slowed down by this.
+ */
+const DISCOVERY_TIMEOUT_MS = 15_000;
+
 /** Merges discovered models into explicitly configured ones, config winning. */
 function mergeDiscoveredModels(params: {
   explicitModels?: ModelDefinitionConfig[];
@@ -88,7 +100,16 @@ export async function discoverGenieXProvider(ctx: ProviderCatalogContext): Promi
   const baseUrl = resolveGenieXInferenceBase(explicit?.baseUrl);
   const { apiKey, discoveryApiKey } = ctx.resolveProviderApiKey(GENIEX_PROVIDER_ID);
 
-  const reachable = await probeGenieXServer({ baseUrl, apiKey: discoveryApiKey });
+  const reachable = await probeGenieXServer({
+    baseUrl,
+    apiKey: discoveryApiKey,
+    timeoutMs: DISCOVERY_TIMEOUT_MS,
+    // The timeouts seen in practice came from the gateway's own event loop being
+    // blocked, not from GenieX: every pending probe settled in the same instant once
+    // it unblocked. A second attempt then succeeds in milliseconds, whereas giving up
+    // would memoize "no GenieX" for this agent for 15 minutes.
+    retryOnTimeout: true,
+  });
   if (!reachable) {
     return null;
   }
@@ -100,6 +121,7 @@ export async function discoverGenieXProvider(ctx: ProviderCatalogContext): Promi
     baseUrl,
     apiKey: discoveryApiKey,
     includeModels: pluginConfig.includeModels,
+    timeoutMs: DISCOVERY_TIMEOUT_MS,
   });
 
   return {
