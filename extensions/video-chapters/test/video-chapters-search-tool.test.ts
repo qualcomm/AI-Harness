@@ -6,7 +6,7 @@ import path from "node:path";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { searchVideoChapterSegments, searchAllIndexedSegments, extractVideoFrame, imageResultFromFile } =
+const { searchVideoChapterSegments, searchAllIndexedSegments, extractVideoFrame } =
   vi.hoisted(() => ({
     searchVideoChapterSegments: vi.fn(async () => [
       { start: 0, end: 6, title: "Basketball Action", desc: "A player dribbles.", score: 0.9 },
@@ -22,10 +22,6 @@ const { searchVideoChapterSegments, searchAllIndexedSegments, extractVideoFrame,
       },
     ]),
     extractVideoFrame: vi.fn(async () => {}),
-    imageResultFromFile: vi.fn(async (params: { label: string; path: string }) => ({
-      content: [{ type: "image", data: `fake:${params.path}`, mimeType: "image/jpeg" }],
-      details: { path: params.path },
-    })),
   }));
 
 vi.mock("../src/video-chapters-index.js", () => ({
@@ -39,8 +35,6 @@ vi.mock("../src/video-chapters-exec.js", async () => {
   );
   return { ...actual, extractVideoFrame };
 });
-
-vi.mock("openclaw/plugin-sdk/browser-setup-tools", () => ({ imageResultFromFile }));
 
 import { createVideoChaptersSearchTool } from "../src/video-chapters-search-tool.js";
 
@@ -57,7 +51,6 @@ describe("video_chapters_search tool", () => {
     searchAllIndexedSegments.mockClear();
     extractVideoFrame.mockClear();
     extractVideoFrame.mockResolvedValue(undefined);
-    imageResultFromFile.mockClear();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "video-chapters-search-test-"));
     videoPath = path.join(dir, "sample.mp4");
     sidecarPath = path.join(dir, "sample_chapters.json");
@@ -198,9 +191,11 @@ describe("video_chapters_search tool", () => {
         videoPath: "C:\\videos\\v0.mp4",
         timestampSeconds: 0,
       }));
-      expect(imageResultFromFile).toHaveBeenCalledTimes(3);
-      const imageBlocks = result.content.filter((block: { type: string }) => block.type === "image");
-      expect(imageBlocks).toHaveLength(3);
+      const mediaUrls = (result.details as { media?: { mediaUrls?: string[] } }).media?.mediaUrls;
+      expect(mediaUrls).toHaveLength(3);
+      // Frames reach the host via details.media only; image blocks in the tool result would be
+      // sent back to the model as input.
+      expect(result.content.filter((block: { type: string }) => block.type === "image")).toHaveLength(0);
     });
 
     it("uses the given `video` param (not per-match data) for a scoped search", async () => {
@@ -221,9 +216,8 @@ describe("video_chapters_search tool", () => {
 
       const result = await tool.execute("call-11", { query: "dunk" });
 
-      expect(imageResultFromFile).toHaveBeenCalledTimes(1);
-      const imageBlocks = result.content.filter((block: { type: string }) => block.type === "image");
-      expect(imageBlocks).toHaveLength(1);
+      const mediaUrls = (result.details as { media?: { mediaUrls?: string[] } }).media?.mediaUrls;
+      expect(mediaUrls).toHaveLength(1);
       // The text/json result is untouched by the partial frame failure.
       expect(result.details).toMatchObject({ matches: fiveMatches().slice(0, 2) });
     });
@@ -237,11 +231,9 @@ describe("video_chapters_search tool", () => {
 
       // The model may never write a MEDIA: line, so the host needs the paths itself.
       const mediaUrls = (result.details as { media?: { mediaUrls?: string[] } }).media?.mediaUrls;
-      const imagePaths = (imageResultFromFile.mock.calls as Array<[{ path: string }]>).map(
-        ([call]) => call.path,
-      );
-      expect(mediaUrls).toEqual(imagePaths);
       expect(mediaUrls).toHaveLength(1);
+      expect(extractVideoFrame).toHaveBeenCalledTimes(2);
+      expect(mediaUrls?.[0]).toMatch(/video-chapters-frames[\\/][0-9a-f]{16}\.jpg$/);
     });
 
     it("adds no media field when no frame could be extracted", async () => {

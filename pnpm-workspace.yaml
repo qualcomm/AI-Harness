@@ -12,6 +12,7 @@ minimumReleaseAgeExclude:
   - "basic-ftp"
   - "hono"
   - "openclaw"
+  - "@openclaw/*"
   - "@buape/carbon"
   - "vite"
   - "@cloudflare/workers-types"
